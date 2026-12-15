@@ -1,3 +1,4 @@
+import { VIEW_DISTANCE } from './visibility';
 import { airshipCenter, airshipPose } from './airship';
 import * as T from 'three';
 import { Parts } from '../game/parts';
@@ -43,6 +44,7 @@ function platform(p:Parts,index:number){
   const roof=[0x335477,teal,red,0x654785][index];
   const side=index===0?-1:1;
   const at=(u:number,h:number,v:number):Point=>[x+u,y+h,z+side*v];
+  block(p,0x877261,at(0,-2,11),[152,3,13]);
   block(p,cream,at(0,0,11),[152,2,14]);
   block(p,gold,at(0,1,5),[152,.2,.6]);
   for(let u=-68;u<=68;u+=17){
@@ -53,7 +55,7 @@ function platform(p:Parts,index:number){
   }
   for(const s of [-1,1])
     p.add(roof,at(0,12,11+s*4),[150,1,8.6],[side*s*.28,0,0],box);
-  // Masonry lift tower and glazed entrance on the settlement side.
+  // Masonry station entrance on the settlement side.
   block(p,0xc59772,at(0,-66,23),[18,158,12]);
   block(p,roof,at(0,14,23),[21,2,15]);
   for(const u of [-6,0,6]){
@@ -83,14 +85,16 @@ function railway(){
   const train=[engine,...Array.from({length:5},()=>car.clone()),engine.clone()];
   const smoke=Array.from({length:14},()=>new T.Mesh(puff,vapor));
   group.add(...train,...smoke);
-  // Short groups let frustum culling skip distant sections of the viaduct.
+  // Short groups let frustum culling skip distant sections of track.
   const count=Math.ceil(railLength/13),span=railLength/count;
   for(let start=0;start<count;start+=32){
     const p=new Parts();
     for(let i=start;i<Math.min(count,start+32);i++){
       const {point,yaw,grade}=railPose((i+.5)*span);
       const first=p.pieces.length;
-      block(p,0x82766a,[0,-2,0],[span+.55,2.1,7]);
+      // The bank buries the bridge deck on land, leaving a strip of ballast.
+      block(p,0x726761,[0,-2.25,0],[span+.5,1.65,7]);
+      block(p,0x988775,[0,-1.22,0],[span+.6,.56,8.4]);
       for(const side of [-2,2]) block(p,metal,[0,-.2,side],[span+.45,.45,.45]);
       for(let j=-2;j<=2;j++) block(p,0x563827,[j*span/5,-.75,0],[1.25,.45,6]);
       for(let k=first;k<p.pieces.length;k++)
@@ -209,7 +213,7 @@ export class Transport {
   constructor(){ this.group.add(this.sky); }
   update(x:number,z:number,t:number){
     const rail=railOrigin(x,z);
-    const near=Math.hypot(x-rail.x+1000,z-rail.z-1150)<3400;
+    const near=Math.hypot(x-rail.x+1000,z-rail.z-1150)<VIEW_DISTANCE+1750;
     if(near && !this.train){
       this.train=railway();
       this.group.add(this.train.group);
@@ -220,7 +224,7 @@ export class Transport {
       if(near) this.train.update(t);
     }
     const {x:sx,z:sz}=airshipCenter(x,z);
-    this.sky.visible=Math.hypot(x-sx,z-sz)<2300;
+    this.sky.visible=Math.hypot(x-sx,z-sz)<VIEW_DISTANCE+650;
     if(!this.sky.visible) return;
     if(!this.ship){
       this.ship=zeppelin();

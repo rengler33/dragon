@@ -1,3 +1,4 @@
+import { coast } from './coasts';
 import { meadowFarmAt } from './farms';
 import { districtAt } from './districts';
 import { DENSITY, speciesAt, type Species } from './flora';
@@ -209,6 +210,66 @@ export function terrainColor(wx: number, wz: number, h: number, ny: number, shap
   if(district){
     const {zone,weight}=district;
     c=mix(c,mix(zone.ground,[0.05,0.04,0.08],tint*0.35),weight);
+    if(zone.kind==='dunes'){
+      const ripple=Math.sin(wx*.33+wz*.76+2*Math.sin(wx/15));
+      c=mix(c,mix([.65,.44,.25],[1,.95,.79],smoothstep(-2,16,h)*(.93+.06*ripple)),weight);
+    }
+    if(zone.kind==='windows'){
+      const stratum=.53+.22*Math.sin(h*.4)+.14*Math.sin(h*.76)+.13*tint;
+      c=mix(c,mix([.36,.066,.028],[.91,.42,.13],stratum),weight);
+    }
+    if(zone.kind==='icefall'){
+      c=mix(c,mix([.064,.15,.24],[.91,.97,1],smoothstep(.36,.88,ny)),weight);
+    }
+    if(zone.kind==='baobabs'){
+      const path=Math.abs(district.dx-34*Math.sin(district.dz/143+zone.phase));
+      const grass=mix([.19,.23,.045],[.81,.52,.14],.5+.35*simplex2(wx/45,wz/47,WORLD_SEED));
+      c=mix(c,mix([.64,.17,.054],grass,smoothstep(13,21,path)),weight);
+    }
+    if(zone.kind==='springs'){
+      const chalk=mix([.73,.58,.39],[1,.985,.89],smoothstep(.48,.96,ny));
+      c=mix(c,chalk,weight*smoothstep(850,555,district.r));
+    }
+    if(zone.kind==='socotra'){
+      const ridge=mix([.33,.135,.062],[.84,.61,.32],.5+.27*Math.sin(h/3)+.23*tint);
+      c=mix(c,ridge,weight*smoothstep(.98,.72,ny));
+    }
+    if(zone.kind==='redwoods'||zone.kind==='pillars'){
+      const light=simplex2(wx/34,wz/40,WORLD_SEED)+.35*simplex2(wx/11,wz/14,WORLD_SEED);
+      c=mix(c,mix([.032,.069,.022],[.32,.45,.08],smoothstep(-.63,.84,light)),weight*.8);
+    }
+    if(zone.kind==='grove'){
+      const specks=simplex2(wx/32,wz/31,WORLD_SEED)+.43*simplex2(wx/12,wz/15,WORLD_SEED);
+      const sun=smoothstep(.22,.97,specks)+smoothstep(160,40,district.r);
+      const moss=mix([.018,.066,.037],[.32,.53,.075],Math.min(1,sun));
+      const trail=smoothstep(27,5,Math.abs(district.dx+21*Math.sin(district.dz/93)+6*specks));
+      c=mix(c,mix(moss,[.46,.33,.122],trail*.67),weight);
+    }
+    if(zone.kind==='bay'){
+      const style=coast(zone);
+      const cold=style==='glacier'||style==='ice';
+      const sand:RGB=cold?[.22,.52,.72]:style==='basalt'?[.09,.08,.10]:[.94,.79,.50];
+      const cliff=mix([.12,.15,.17],[.50,.48,.39],.5+.28*simplex2(wx/19,wz/17,WORLD_SEED)+.18*Math.sin(h/14));
+      const green=mix([.018,.16,.055],[.12,.42,.09],tint);
+      const top:RGB=cold?[.84,.96,1]:style==='basalt'?[.16,.105,.09]:green;
+      const rock:RGB=cold?[.28,.58,.76]:cliff;
+      const face=style==='terrace'
+        ?mix(mix([.35,.23,.15],[.74,.58,.39],.48+.26*Math.sin(h*.12)+.25*simplex2(wx/18,wz/18,WORLD_SEED)),
+          [.38,.39,.17],smoothstep(.64,.91,ny))
+        :mix(rock,top,smoothstep(.22,.75,ny));
+      c=mix(c,mix(sand,face,smoothstep(2,8,h)),weight);
+      strata=steep;
+    }
+    if(zone.kind==='caldera'){
+      const band=h+13*simplex2(wx/62,wz/62,WORLD_SEED);
+      const rock=mix([.095,.085,.12],[.28,.185,.15],.48+.23*Math.sin(band/9)+.28*simplex2(wx/29,wz/29,WORLD_SEED));
+      const moss=mix([.045,.18,.11],[.29,.46,.16],tint);
+      c=mix(c,mix(moss,rock,Math.max(smoothstep(56,205,band),smoothstep(.92,.67,ny))),weight);
+    }
+    if(zone.kind==='fjord'){
+      const snow=smoothstep(150,285,h+simplex2(wx/65,wz/65,WORLD_SEED)*35)*weight;
+      c=mix(c,[.78,.88,1],snow);
+    }
     soft=Math.max(soft,weight);
   }
   const garden=gardenAt(wx,wz);
@@ -522,6 +583,7 @@ function buildTrees(cx: number, cz: number) {
       const wx = (gx + 0.15 + 0.7 * hash01(gx, gz, WORLD_SEED + 1)) * TREE_CELL;
       const wz = (gz + 0.15 + 0.7 * hash01(gx, gz, WORLD_SEED + 2)) * TREE_CELL;
 
+      if(farm && Math.hypot(wx-farm.hut.x,wz-farm.hut.z)<17) continue;
       if(farm && wx>=farm.x-12 && wx<=farm.x+farm.width+12 &&
           wz>=farm.z-12 && wz<=farm.z+farm.depth+12) continue;
       const forest = forestAt(wx, wz);

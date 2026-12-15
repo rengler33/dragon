@@ -215,7 +215,7 @@ export function carve(x: number, z: number, h: number, strength: number): number
 /** 0 to 1: bare granite country, away from the deserts. */
 export function graniteAt(x: number, z: number): number {
   const f = frontier(x, z);
-  return f && f * smoothstep(0.45, 0.58, broad.at(x, z)[GRANITE]);
+  return f && f * smoothstep(0.39, 0.52, broad.at(x, z)[GRANITE]);
 }
 
 const DOME_CELL = 640;

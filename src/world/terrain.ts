@@ -1,4 +1,9 @@
-import { railDistance, railHeight } from './railway';
+import { villageFloor } from './terraces';
+import { marineSite, seaCell } from './marineSites';
+import { beaconX, coast, hasArches } from './coasts';
+import { oceanHeight } from './continents';
+import { meadowFarmAt } from './farms';
+import { railDistance, nearestRail } from './railway';
 import { districtAt, districtHeight, riverBridges } from './districts';
 import { rockFloor } from './outcrops';
 import { gardenAt, gardenHeight, wildZone } from './regions';
@@ -73,11 +78,9 @@ function naturalHeight(x: number, z: number): number {
   scratch.granite = granite;
   scratch.dome = granite * dome;
   scratch.plateau = plateau;
-  base = softCap(cut);
+  base = oceanHeight(x,z,softCap(cut),scratch);
   const lake = smoothstep(1,0.64,Math.hypot((x-380)/118,(z-42)/115));
-  const track=railDistance(x,z);
-  if(track<110) base-=Math.max(0,base-(railHeight(z)-15))*smoothstep(110,32,track);
-  if(districtAt(x,z) || track<32) scratch.granite=scratch.dome=0;
+  if(districtAt(x,z)) scratch.granite=scratch.dome=0;
   return districtHeight(x,z,gardenHeight(x,z,volcanicHeight(x,z,base-(base+15)*lake)));
 }
 
@@ -131,6 +134,19 @@ export function cityHeight(r: number) {
 }
 
 export function heightAt(x: number, z: number): number {
+  const h=settledHeight(x,z);
+  const {distance,height}=nearestRail(x,z);
+  if(distance<32)land.granite=land.dome=0;
+  if(distance>=110)return h;
+  // Cut through hills and bank up shallow dips. Leave lake beds and deep
+  // valleys untouched so the bridge spans still have water or air below.
+  const bed=height-1.45;
+  if(h>bed)return h+(bed-h)*smoothstep(Math.min(110,34+(h-bed)*2),12,distance);
+  const fill=smoothstep(0,3,h)*smoothstep(13,7,bed-h);
+  return h+(bed-h)*fill*smoothstep(25,9,distance);
+}
+
+function settledHeight(x:number,z:number){
   const h = naturalHeight(x,z);
   land.cut = scratch.cut;
   land.peaks = scratch.peaks;
@@ -176,8 +192,33 @@ export function canopyAt(x: number, z: number, h: number): number {
 }
 
 export function flightFloor(x: number, z: number): number {
-  let floor=rockFloor(x,z,Math.max(surfaceFloor(x,z),(railHeight(z)+18)*smoothstep(105,32,railDistance(x,z)),12*smoothstep(55,15,roadDistance(x,z))));
+  const track=nearestRail(x,z);
+  let floor=rockFloor(x,z,Math.max(surfaceFloor(x,z),(track.height+18)*smoothstep(105,32,track.distance),12*smoothstep(55,15,roadDistance(x,z))));
+  // Village huts already lie inside the village roof clearance.
+  const hut=meadowFarmAt(Math.floor(x/256),Math.floor(z/256))?.hut;
+  if(hut){
+    const d=Math.hypot(x-hut.x,z-hut.z);
+    floor+=Math.max(0,hut.y+10-floor)*smoothstep(45,12,d);
+  }
   const district=districtAt(x,z);
+  if(district?.zone.kind==='bay'){
+    const {dx,dz,zone,weight}=district;
+    const kind=coast(zone);
+    if(hasArches(zone)){
+      floor+=weight*24*smoothstep(74,110,Math.abs(dx));
+      floor=Math.max(floor,39*smoothstep(88,48,Math.abs(dx-385))*smoothstep(208,160,Math.abs(dz-540)));
+    }else{
+      const tower=beaconX(kind);
+      const clear=kind==='atoll'||kind==='ice'?33:kind==='basalt'?54:26;
+      if(kind==='terrace')floor=Math.max(floor,villageFloor(dx,dz));
+      else floor+=weight*clear*smoothstep(0,3,floor);
+      if(kind!=='atoll'&&kind!=='ice')floor=Math.max(floor,110*smoothstep(93,36,Math.hypot(dx-tower,dz-120)));
+    }
+  }
+  if(district?.zone.kind==='caldera'){
+    const shore=smoothstep(140,198,district.r)*smoothstep(330,275,district.r);
+    floor+=shore*40*smoothstep(60,94,Math.abs(district.dx));
+  }
   if(district?.zone.kind==='river' && Math.abs(district.dx)<150){
     // Sheltered boats and quay lanterns sit below the bridge approaches.
     floor=Math.max(floor,17*smoothstep(150,110,Math.abs(district.dx))*smoothstep(700,600,Math.abs(district.dz)));
@@ -202,8 +243,14 @@ export function flightFloor(x: number, z: number): number {
 function surfaceFloor(x:number,z:number) {
   const h = groundAt(x, z);
   if (h === WATER_LEVEL) {
+    const school=marineSite(Math.floor(x/seaCell),Math.floor(z/seaCell));
     const boat = boatAt(x,z);
-    if (boat) return Math.max(0,32 - Math.max(0,Math.hypot(x-boat.x,z-boat.z)-13)*0.59);
+    const mast=boat?Math.max(0,32-Math.max(0,Math.hypot(x-boat.x,z-boat.z)-38)*.70):0;
+    if(school){
+      const clearance={pod:13,turtle:6,whale:54,fleet:36,wreck:5}[school.kind];
+      return Math.max(mast,clearance*smoothstep(215,150,Math.hypot(x-school.x,z-school.z)));
+    }
+    if(boat)return mast;
   }
   const village = villageAt(x,z);
   if (village) {

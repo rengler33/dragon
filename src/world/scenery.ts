@@ -544,11 +544,52 @@ for(let i=0;i<6;i++){
 }
 cornLeaves.setAttribute('position',new THREE.Float32BufferAttribute(blades,3));
 
+function farmHut(b:Batch,f:Farm,ox:number,oz:number){
+  const {x,y,z,yaw}=f.hut,cos=Math.cos(yaw),sin=Math.sin(yaw);
+  const timber=0x623921,plank=0xb46b37,straw=0xedb04d;
+  const roof=[0x993d2c,0x396361,0xc4772b][Math.abs(f.seed)%3];
+  function part(shape:THREE.BufferGeometry,color:number,u:number,h:number,v:number,
+                w:number,rise:number,d:number,turn=0,slope=0){
+    b.add(shape,color,x-ox+u*cos+v*sin,y+h,z-oz+v*cos-u*sin,w,rise,d,yaw+turn,slope);
+  }
+  part(cube,0x897968,0,-1.35,0,10.5,3.2,8.6);
+  part(cube,plank,0,2.6,0,10,5,8);
+  part(gable,plank,0,5,0,12,4,8);
+  part(cube,timber,0,5,0,10.8,.5,8.6);
+  part(cube,timber,0,9,0,.65,.65,10.6);
+  for(const side of [-1,1]){
+    // Overhanging roof with a thick fascia and overlapping courses.
+    part(cube,timber,side*3,7,0,10.4,.5,6.1,Math.PI/2,-side*2/3);
+    for(let i=0;i<5;i++){
+      const r=1.2*i+.6;
+      part(cube,roof,side*r,9.46-r*2/3,0,10.5,.31,1.24,Math.PI/2,-side*.55);
+    }
+    part(cube,timber,0,2.6,side*4.1,4.5,4.9,.32);
+    for(const j of [-1,1]){
+      part(cube,timber,side*4.8,2.6,j*4,.55,5.2,.55);
+      part(cube,0x904226,j,2.5,side*4.32,1.88,4.34,.22);
+      part(cube,0xffdb92,0,2.6+j*1.62,side*4.5,4,.24,.19);
+    }
+    part(cube,0x422d24,0,6.45,side*4.1,1.8,1.62,.25);
+    part(cube,straw,0,6.45,side*4.27,1.3,1.1,.14);
+    part(cube,timber,side*5.08,2.85,0,.25,2.6,3.5);
+    for(const j of [-1,1]) part(cube,0xffd577,side*5.24,2.85,j*.78,.14,1.95,1.26);
+  }
+  // Two bound hay bales and a rain barrel under the eaves.
+  for(const u of [-3.65,3.65]){
+    part(cube,straw,u,.76,4.96,2.4,1.55,1.6);
+    for(const j of [-1,1]) part(cube,0x95602a,u+j*.64,.76,4.96,.14,1.64,1.65);
+  }
+  part(mast,0x87502c,3.45,1,-5,1,2.2,1);
+  for(const h of [.46,1.62]) part(mast,0x403936,3.45,h,-5,1.05,.19,1.05);
+}
+
 function drawFarm(b:Batch,f:Farm,ox:number,oz:number){
   const x=f.x-ox,z=f.z-oz;
   const rand=(u:number,v:number)=>hash01(u,v,f.seed);
   const height=(u:number,v:number)=>farmHeight(f,u,v)+.15;
   const soil=new THREE.Color();
+  farmHut(b,f,ox,oz);
   const gate=f.gate;
   const length=f.across?f.width:f.depth;
   // Follow the same diagonal as each ground triangle, including across chunk seams.

@@ -56,12 +56,35 @@ it('places all repeatable regions on the map with no generic landmarks in the mi
   }
 });
 
-it('keeps the train above terrain and the low flying path above the train',()=>{
+it('beds the track on land, bridges water and keeps low flights clear',()=>{
+  let land=0,grounded=0,water=0;
   for(let d=0;d<railLength;d+=8){
     const {x,y,z}=railPose(d).point;
     expect(railDistance(x,z)).toBeLessThan(.2);
-    expect(groundAt(x,z)).toBeLessThan(y-5);
+    const ground=groundAt(x,z);
+    const gap=y-ground;
+    expect(gap).toBeGreaterThan(1.3);
+    if(ground>0){
+      land++;
+      if(gap<2)grounded++;
+    }else{
+      water++;
+      expect(gap).toBeGreaterThan(6);
+    }
     expect(flightFloor(x,z)).toBeGreaterThan(y+12);
+  }
+  expect(water).toBeGreaterThan(100);
+  expect(grounded/land).toBeGreaterThan(.75);
+});
+
+it('holds all seven cars level alongside each station',()=>{
+  for(const {distance,z} of stations){
+    const y=railPose(distance).point.y;
+    for(let i=-70;i<=70;i+=10){
+      const p=railPose(distance+i).point;
+      expect(p.y).toBeCloseTo(y,2);
+      expect(p.z).toBeCloseTo(z,2);
+    }
   }
 });
 

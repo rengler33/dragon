@@ -1,3 +1,7 @@
+import { clearWindows } from './sandstone';
+import { hasArches, passArch } from './coasts';
+import { moveCaldera } from './craterFlight';
+import { moveMountain } from './mountain';
 import { layout } from './districtLayout';
 import { districtAt } from './districts';
 import { regionAt, wildZone } from './regions';
@@ -39,7 +43,7 @@ function cluster(i: number, j: number): Island[] {
     const radius = 29 + rand(13 + k) * 30;
     const floor = groundAt(px,pz);
     if (wildZone(px,pz,70) || regionAt(px,pz)!=='meadow' || floor>330) continue;
-    const y = floor + radius * 1.65 + 56 + rand(23 + k) * 99;
+    const y = floor + radius * 1.65 + 56 + rand(23 + k) * 99 + (floor===0?185:0);
     rocks.push({ x: px, y, z: pz, radius, seed: Math.floor(rand(33 + k) * 65536) });
   }
   return rocks;
@@ -61,11 +65,18 @@ export function islandsAt(x: number, z: number): readonly Island[] {
 // Only adjust movement near a rock. The stick still controls the heading.
 export function skirtIslands(s: {x: number; y: number; z: number}, dx: number, dy: number, dz: number): void {
   const district=districtAt(s.x,s.z);
+  if(district?.zone.kind==='bay' && hasArches(district.zone) && passArch(s,district.zone,dx,dy,dz))return;
+  if(district?.zone.kind==='caldera') return moveCaldera(s,district.zone,dx,dy,dz);
+  if(district?.zone.kind==='forge' && district.r<1100) return moveMountain(s,district.zone,dx,dy,dz);
   if(district && district.r<1200){
     for(const object of layout(district.zone)){
       if(!object.height || s.y>object.y+object.height+14) continue;
       const x=district.dx-object.x,z=district.dz-object.z;
-      const radius=object.radius+10,d=Math.hypot(x,z);
+      // Let riders weave among the trunks below the broad crowns.
+      const crown=district.zone.kind==='redwoods' && s.y>object.y+89*object.scale ? 47*object.scale
+        :district.zone.kind==='baobabs' && s.y<object.y+82*object.scale ? 23*object.scale
+        :district.zone.kind==='socotra' && s.y<object.y+22*object.scale ? 7*object.scale :object.radius;
+      const radius=crown+10,d=Math.hypot(x,z);
       if(d>=radius*1.5 || !d) continue;
       const toward=-(dx*x+dz*z)/d;
       if(toward<=0) continue;
@@ -120,4 +131,5 @@ export function skirtIslands(s: {x: number; y: number; z: number}, dx: number, d
   if(s.z< -1550 && s.z> -2048 && Math.abs(s.x)<95 && dz<0 && s.y<365 && dy>=0)
     dy+=Math.min(365-s.y,-dz*0.33)*(1-Math.abs(s.x)/95);
   guideCave(s, dx, dy, dz);
+  if(district?.zone.kind==='windows')clearWindows(s,district.zone,13);
 }

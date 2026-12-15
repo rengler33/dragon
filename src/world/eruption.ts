@@ -1,3 +1,4 @@
+import { VIEW_DISTANCE } from './visibility';
 import * as T from 'three';
 import { hash01 } from './noise';
 import { craterDistance, volcanoProfile, volcanoCenter } from './volcanic';
@@ -21,7 +22,7 @@ export class Eruption {
   }
 
   update(x:number,z:number,t:number){
-    this.group.visible=craterDistance(x,z)<1750;
+    this.group.visible=craterDistance(x,z)<VIEW_DISTANCE+120;
     if(!this.group.visible) return;
     const center=volcanoCenter(x,z);
     const {height,vent}=volcanoProfile(center);

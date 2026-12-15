@@ -1,3 +1,7 @@
+import { FOG_START } from './visibility';
+import { coast, arches, hasArches, archRoof } from './coasts';
+import { lakeEnd, mouth, roof } from './craterFlight';
+import { inHalls, portal } from './mountain';
 import { districtAt } from './districts';
 import { gardenAt } from './regions';
 import * as T from 'three';
@@ -6,6 +10,8 @@ import { climateAt, snowfall } from './climate';
 import { hash01, smoothstep } from './noise';
 import { groundAt } from './terrain';
 
+const woodMist=new T.Color(0x508d98);
+const polar=new T.Color(0xb8cce0);
 const blue = new T.Color(0x4f9fe6), clear = new T.Color(0xcfeaf7);
 const frost = new T.Color(0xb0c7de), overcast = new T.Color(0x778fb6);
 const haze = new T.Color(0xffdbac), dry = new T.Color(0x499bd6);
@@ -81,14 +87,25 @@ export class Weather {
     this.zenith.lerp(rainCloud,rain).lerp(smoke,heat).lerp(indigo,garden);
     const d=districtAt(x,z);
     if(d){
-      const color=new T.Color(d.zone.sky);
+      const style=d.zone.kind==='bay'?coast(d.zone):null;
+      const color=style==='ice'||style==='glacier'?polar:new T.Color(d.zone.sky);
       this.horizon.lerp(color,d.weight);
       this.zenith.lerp(color,d.weight*0.54);
     }
-    this.fog.color.copy(this.horizon);
-    this.fog.far = this.distance*(1-0.24*strength)*(d?.zone.kind==='marsh'?1-d.weight*0.42:1);
-    this.fog.near = this.fog.far*0.13;
-    this.precipitation.visible = strength>0;
+    const underground=d?.zone.kind==='forge' && inHalls(camera.position);
+    const shade=underground?smoothstep(portal,portal-120,Math.abs(d.dz)):0;
+    this.fog.color.copy(this.horizon).lerp(new T.Color(0x29233b),shade);
+    this.fog.far = this.distance*(1-.48*shade)*(1-0.24*strength)*(d?.zone.kind==='marsh'?1-d.weight*0.42:1);
+    if(d?.zone.kind==='grove'||d?.zone.kind==='redwoods'){
+      const canopy=d.weight*smoothstep(280,116,y);
+      this.fog.far*=1-.68*canopy;
+      this.fog.color.lerp(woodMist,canopy);
+    }
+    this.fog.near = this.fog.far*FOG_START;
+    const underArch=d?.zone.kind==='caldera' && d.dz>lakeEnd && d.dz<mouth && y<roof(d.dx,d.dz);
+    const seaCave=d?.zone.kind==='bay' && hasArches(d.zone) && arches.some(a=>
+      Math.abs(d.dz-a.z)<(a.x===0?62:130) && y<archRoof(d.dx-a.x,d.dz-a.z));
+    this.precipitation.visible = strength>0 && !underground && !underArch && !seaCave;
     if (!this.precipitation.visible) return;
     const u = this.precipitation.material.uniforms;
     this.precipitation.position.copy(camera.position);

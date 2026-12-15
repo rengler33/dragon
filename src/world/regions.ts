@@ -34,7 +34,7 @@ export function wildZone(x:number,z:number,margin=0) {
   return protectedTerrain(x,z,margin) || railDistance(x,z,margin)<20+margin;
 }
 
-// Roads can pass beneath the raised railway.
+// Roads can cross the railway.
 export function protectedTerrain(x:number,z:number,margin:number) {
   return (districtAt(x,z)?.r??Infinity)<1120+margin || craterDistance(x,z)<1900+margin || gardenDistance(x,z)<1370+margin;
 }

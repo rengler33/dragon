@@ -1,3 +1,4 @@
+import { VIEW_DISTANCE } from './visibility';
 import { wildZone } from './regions';
 import * as T from 'three';
 import { hash01 } from './noise';
@@ -36,7 +37,7 @@ export class Flocks {
         const angle = time*0.088+phase;
         const x = i*REGION+185*Math.sin(angle);
         const z = j*REGION+239+135*Math.cos(angle);
-        if (Math.hypot(x-px,z-pz)>1670 || wildZone(x,z,65)) continue;
+        if (Math.hypot(x-px,z-pz)>VIEW_DISTANCE+50 || wildZone(x,z,65)) continue;
         const y = Math.max(138,flightFloor(x,z)+61);
         for (let k=0;k<9;k++) {
           const row = Math.ceil(k/2);

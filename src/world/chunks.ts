@@ -1,8 +1,11 @@
+import { VIEW_RADIUS_CHUNKS } from './visibility';
+import { seaSurface } from './seaSurface';
 import { landmarkAt } from './landmarks';
 import { hash01 } from './noise';
-import { boatAt } from './boats';
+import { sailLocal, vessel } from './vessels';
+import { boatAt, type Boat } from './boats';
 import { villageAt } from './terrain';
-import { balloonGeometry, sceneryGeometry, millRotor, sailboatGeometry } from './scenery';
+import { balloonGeometry, sceneryGeometry, millRotor } from './scenery';
 import * as THREE from 'three';
 import { buildChunkData, buildChunkIndices, CHUNK_SIZE, type ChunkData } from './chunkData';
 import { terrainMaterial } from './terrainMaterial';
@@ -12,17 +15,16 @@ interface Chunk {
   cx: number;
   cz: number;
   terrain: THREE.Mesh;
+  sea: THREE.Mesh | null;
   trees: THREE.Mesh | null;
   scenery: THREE.Mesh | null;
   rotor: THREE.Mesh | null;
-  boat: THREE.Mesh | null;
+  boat: THREE.Group | null;
   balloons: THREE.Group | null;
   falls: THREE.Mesh | null;
 }
 
-/** How many chunks out from the player are kept loaded. */
-export const VIEW_RADIUS_CHUNKS = 7;
-export const VIEW_DISTANCE = (VIEW_RADIUS_CHUNKS - 0.5) * CHUNK_SIZE;
+export { VIEW_RADIUS_CHUNKS, VIEW_DISTANCE } from './visibility';
 
 /**
  * Keeps a disc of terrain chunks loaded around the player, nearest first, and
@@ -33,6 +35,7 @@ export const VIEW_DISTANCE = (VIEW_RADIUS_CHUNKS - 0.5) * CHUNK_SIZE;
 export class ChunkManager {
   readonly group = new THREE.Group();
   private readonly chunks = new Map<string, Chunk>();
+  readonly seaMaterial=seaSurface();
   private readonly indices = new THREE.BufferAttribute(buildChunkIndices(), 1);
   private readonly terrainMaterial = terrainMaterial();
   private readonly treeMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -40,8 +43,8 @@ export class ChunkManager {
   private pending: { cx: number; cz: number; d2: number }[] = [];
   private readonly envelopes=[0,1,2,3].map(balloonGeometry);
   private readonly balloons=new Map<THREE.Group,number>();
-  private readonly hulls = [0,1,2,3].map(sailboatGeometry);
-  private readonly boats = new Map<THREE.Mesh, number>();
+  private readonly hulls = new Map<string, THREE.Group>();
+  private readonly boats = new Map<THREE.Group, Boat>();
   private readonly rotorGeometry = millRotor();
   private readonly rotors = new Set<THREE.Mesh>();
   private centerKey = '';
@@ -124,6 +127,7 @@ export class ChunkManager {
   }
 
   animate(time: number) {
+    this.seaMaterial.uniforms.clock.value=time;
     this.waterMaterial.uniforms.time.value = time;
     for(const [group,seed] of this.balloons) {
       const wind=time*0.085+seed;
@@ -136,10 +140,7 @@ export class ChunkManager {
         balloon.rotation.set(0.04*Math.cos(phase),wind*0.5,0.058*Math.sin(phase));
       });
     }
-    for (const [boat,phase] of this.boats) {
-      boat.position.y = 0.13*Math.sin(time*1.7+phase);
-      boat.rotation.z = 0.039*Math.sin(time*1.1+phase);
-    }
+    for (const [boat,anchor] of this.boats) sailLocal(boat,anchor,time);
     for (const rotor of this.rotors) rotor.rotation.z = -time * 0.57;
   }
 
@@ -184,8 +185,9 @@ export class ChunkManager {
     geometry.setAttribute('surface', new THREE.BufferAttribute(data.surfaces, 2));
     geometry.setIndex(this.indices);
     const half = CHUNK_SIZE / 2;
-    const midY = (data.minY + data.maxY) / 2;
-    const halfY = (data.maxY - data.minY) / 2;
+    const maxY=Math.max(1,data.maxY);
+    const midY = (data.minY + maxY) / 2;
+    const halfY = (maxY - data.minY) / 2;
     geometry.boundingSphere = new THREE.Sphere(
       new THREE.Vector3(half, midY, half),
       Math.sqrt(half * half * 2 + halfY * halfY),
@@ -196,6 +198,11 @@ export class ChunkManager {
     terrain.matrixAutoUpdate = false;
     terrain.updateMatrix();
     this.group.add(terrain);
+    const sea=data.minY<0 ? new THREE.Mesh(geometry,this.seaMaterial) : null;
+    if(sea){
+      sea.position.copy(terrain.position);
+      this.group.add(sea);
+    }
 
     let trees: THREE.Mesh | null = null;
     if (data.treeCount > 0) {
@@ -226,13 +233,19 @@ export class ChunkManager {
       this.group.add(rotor);
     }
     const anchorage = boatAt(cx*CHUNK_SIZE,cz*CHUNK_SIZE);
-    let boat: THREE.Mesh | null = null;
+    let boat: THREE.Group | null = null;
     if (anchorage) {
-      boat = new THREE.Mesh(this.hulls[anchorage.paint], this.treeMaterial);
-      boat.position.set(anchorage.x,0,anchorage.z);
-      boat.rotation.y = anchorage.heading;
+      const {kind,paint}=anchorage;
+      const key=kind==='sloop'?kind+paint:kind;
+      let model=this.hulls.get(key);
+      if(!model){
+        model=vessel(kind,paint);
+        this.hulls.set(key,model);
+      }
+      boat = model.clone();
+      sailLocal(boat,anchorage,0);
       this.group.add(boat);
-      this.boats.set(boat,anchorage.phase);
+      this.boats.set(boat,anchorage);
     }
     const site=landmarkAt(cx*CHUNK_SIZE,cz*CHUNK_SIZE);
     let balloons:THREE.Group|null=null;
@@ -254,10 +267,11 @@ export class ChunkManager {
       falls.renderOrder = 2;
       this.group.add(falls);
     }
-    this.chunks.set(`${cx},${cz}`, { cx, cz, terrain, trees, scenery, rotor, boat, balloons, falls });
+    this.chunks.set(`${cx},${cz}`, { cx, cz, terrain, sea, trees, scenery, rotor, boat, balloons, falls });
   }
 
   private unload(chunk: Chunk): void {
+    if(chunk.sea)this.group.remove(chunk.sea);
     this.group.remove(chunk.terrain);
     // The index buffer is shared, so detach it before disposing.
     chunk.terrain.geometry.setIndex(null);

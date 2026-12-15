@@ -1,3 +1,4 @@
+import { climateBias } from './continents';
 import { WORLD_SEED } from './seed';
 import { simplex2, smoothstep, fbm } from './noise';
 
@@ -11,7 +12,7 @@ const SEED = WORLD_SEED + 7300;
 export function climateAt(x: number, z: number): number {
   const d2 = x*x + z*z;
   if (d2 < 3400**2) return 0;
-  const field = fbm(x/10400,z/10400,2,SEED);
+  const field = fbm(x/10400,z/10400,2,SEED)+smoothstep(9800,16000,Math.sqrt(d2))*climateBias(x,z);
   const wild = Math.sign(field)*smoothstep(0.265,0.69,Math.abs(field));
   if (d2 >= 9800**2) return wild;
   const north = smoothstep(3260,1020,Math.hypot(x,z+6700));

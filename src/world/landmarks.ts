@@ -1,3 +1,4 @@
+import { shoreDistance } from './continents';
 import { railDistance } from './railway';
 import { districtAt } from './districts';
 import { regionAt } from './regions';
@@ -51,6 +52,10 @@ function choose(cx:number,cz:number) {
   if(zone!=='volcano' && rise>=46 && steep.y<430 && (zone!=='desert'||steep.cut>20) && rand(10)<0.24)
     return {kind:'waterfall' as const,x:steep.x,y:steep.y,z:steep.z,top:steep.y,seed:Math.floor(rand(5)*65536)};
   if(!level) return null;
+  if(Math.max(Math.abs(x),Math.abs(z))>10800 && shoreDistance(x,z)<-490 && zone!=='volcano' && rand(9)<.38){
+    const kind=ruins[Math.floor(rand(7)*ruins.length)];
+    return {kind,x,y,z,top:y+heights[kind],seed:Math.floor(rand(5)*65536)};
+  }
   // Leave the former pagoda sites open without reshuffling other landmarks.
   const pick=Math.floor(rand(3)*meadow.length);
   let kind:keyof typeof heights|null=meadow[pick];

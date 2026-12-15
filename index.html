@@ -87,20 +87,26 @@
       #places header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
       #places h2 { margin: 0 0 0 6px; font-size: clamp(20px, 5vmin, 28px); }
       #places button { position: static; font-size: 16px; width: auto; height: 44px; padding: 0 14px; border-radius: 22px; }
-      #destinations { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+      #destinations { display: grid; grid-template-columns: 1fr 1fr; gap: 12px;
+        max-height: calc(100dvh - 130px); overflow-y: auto; overscroll-behavior: contain;
+        padding: 6px; scroll-padding: 6px; }
       #destinations button {
-        display: grid; place-content: center; gap: 6px; height: clamp(80px, 24vh, 140px);
+        display: grid; place-content: center; gap: 6px; height: min(134px, calc((100dvh - 210px) / 8));
         background: #fff; color: #164568; border-radius: 18px; padding: 0;
         font-size: clamp(14px, 4vmin, 19px);
       }
-      #destinations span { font-size: clamp(32px, 11vh, 66px); }
+      #destinations span { font-size: clamp(32px, 8vh, 66px); }
       #destinations button:last-child:nth-child(odd) {
         grid-column: 1 / -1; grid-auto-flow: column; align-items: center;
-        height: clamp(52px, 16vh, 90px); gap: 12px;
+        height: min(90px, calc((100dvh - 184px) / 6)); gap: 12px;
       }
-      @media (max-height: 460px) {
-        #destinations button { height: clamp(60px, 20vh, 88px); gap: 2px; }
-        #destinations span { font-size: clamp(28px, 9vh, 40px); }
+      @media (max-height: 960px) {
+        #destinations { gap: 6px; }
+        #destinations button, #destinations button:last-child:nth-child(odd) {
+          height: max(44px, calc((100dvh - 148px) / 8)); grid-auto-flow: column; align-items: center; gap: 5px;
+          font-size: clamp(12px, 3.6vmin, 16px);
+        }
+        #destinations span { font-size: min(7vh, 32px); }
       }
       #places button:focus { outline: 4px solid #efa626; outline-offset: 1px; }
       #destinations button:focus { background: #fff6da; }

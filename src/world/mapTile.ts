@@ -1,5 +1,5 @@
 import { railDistance, railOrigin, stations } from './railway';
-import { districts, type District } from './districts';
+import { districtAt, nearestProvince, districts, type District } from './districts';
 import { terrainColor, type RGB } from './chunkData';
 import { CANOPY, speciesAt, type Species } from './flora';
 import { hash01 } from './noise';
@@ -27,7 +27,7 @@ const linear = (c: number) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) /
 // Forests take the colour of the trees that grow there, a little darker for the shade between them.
 const CANOPIES = Object.fromEntries(Object.entries(CANOPY).map(([species, hex]) =>
   [species, [0.6 * linear((hex >> 16 & 255) / 255), 0.6 * linear((hex >> 8 & 255) / 255), 0.6 * linear((hex & 255) / 255)]])) as unknown as Record<Species, RGB>;
-const WATER: RGB = [0.05, 0.35, 0.69];
+const WATER: RGB = [0.028, 0.55, 0.64];
 const DEEP: RGB = [0.012, 0.13, 0.36];
 
 const toSrgb = (c: number) => 255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055);
@@ -55,7 +55,7 @@ export function buildMapTile(tx: number, tz: number): MapTile {
       nx /= len; ny /= len; nz /= len;
       let c: RGB;
       if (h < 0) {
-        const t = Math.min(1, -h / 40);
+        const t = Math.min(1, -h / 90);
         c = [WATER[0] + (DEEP[0] - WATER[0]) * t, WATER[1] + (DEEP[1] - WATER[1]) * t, WATER[2] + (DEEP[2] - WATER[2]) * t];
       } else {
         c = terrainColor(wx, wz, h, ny, shapes[k]);
@@ -99,9 +99,13 @@ export function mapFeatures(tx: number, tz: number): MapFeature[] {
       for (const w of wonders(i, j)) if (w.kind === 'tree' && !w.scale) add('tree', w);
     }
   }
-  for(const zone of districts) add(zone.kind,{
-    x:zone.x+16000*Math.round((x0-zone.x)/16000),z:zone.z+16000*Math.round((z0-zone.z)/16000)
-  });
+  for(const zone of districts){
+    const x=zone.x+16000*Math.round((x0-zone.x)/16000);
+    const z=zone.z+16000*Math.round((z0-zone.z)/16000);
+    if(inside({x,z}) && districtAt(x,z)?.zone.kind===zone.kind)add(zone.kind,{x,z});
+  }
+  const province=nearestProvince(x0,z0);
+  if(province)add(province.kind,province);
   const origin=railOrigin(x0,z0);
   for(const stop of stations) add('rail',{x:origin.x+stop.x,z:origin.z+stop.z});
   add('volcano', volcanoCenter(x0 + MAP_TILE / 2, z0 + MAP_TILE / 2));

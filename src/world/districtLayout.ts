@@ -1,4 +1,4 @@
-import { riverBend, riverBridges, type District } from './districts';
+import { fjordAxis, riverBend, riverBridges, type District } from './districts';
 import { groundAt } from './terrain';
 import { hash01 } from './noise';
 
@@ -10,7 +10,7 @@ export function chimneySeed(zone:District,index:number){
 
 // Share the footprint of the tall scenery with the steering assist. Reserve
 // a clear route down the valley and space around the bridge openings.
-type Plant = {kind:'pagoda'|'courtyard'|'blossom'|'cypress'|'lily'|'tower'|'tree'|'rock'; x:number; z:number; y:number;
+type Plant = {kind:'oak'|'elder'|'lodge'|'hall'|'pine'|'birch'|'pagoda'|'courtyard'|'blossom'|'cypress'|'lily'|'tower'|'tree'|'rock'; x:number; z:number; y:number;
   scale:number; yaw:number; height:number; radius:number; variant:number};
 // Variable spans share their endpoints with the gatehouse positions.
 export function crossings(zone:District){
@@ -30,7 +30,102 @@ export function layout(zone:District) {
   function add(kind:Plant['kind'],x:number,z:number,scale:number,yaw:number,height:number,radius:number,variant=0,y=groundAt(zone.x+x,zone.z+z)){
     list.push({kind,x,z,scale,yaw,height:height*scale,radius:radius*scale,variant,y});
   }
-  if(zone.kind==='river'){
+  if(zone.kind==='baobabs'){
+    for(let i=0;i<280;i++){
+      const z=i<28?Math.floor(i/2)*112-730:roll(i,80)*1600-800;
+      const side=i%2?1:-1;
+      const x=side*(i<28?105+roll(i,81)*23:232+roll(i,81)*540)+30*Math.sin(z/143+zone.phase);
+      const s=i<28?.88+roll(i,82)*.29:.39+roll(i,82)*.65;
+      if(Math.hypot(x,z)>877||list.some(p=>Math.hypot(x-p.x,z-p.z)<p.radius+s*48))continue;
+      add('tree',x,z,s,i,172,46,i%5);
+    }
+  }else if(zone.kind==='icefall'){
+    for(const side of [-1,1])for(let i=-16;i<=16;i++)for(let k=0;k<4;k++){
+      const z=i*46+roll(i,k)*18;
+      const x=side*(158+49*k+51*Math.sin(z/155+zone.phase+side)+roll(i,37)*24);
+      const s=.8+.43*roll(i,k+side*19);
+      add('rock',x,z,s,i,174,45,(i+16+k)%5,0);
+    }
+    for(let i=0;i<26;i++){
+      const x=(i%2?1:-1)*(63+roll(i,76)*55),z=roll(i,69)*1500-750;
+      if(list.some(p=>Math.hypot(x-p.x,z-p.z)<p.radius+24))continue;
+      add('rock',x,z,.22+roll(i,32)*.21,i,54,48,5,0);
+    }
+  }else if(zone.kind==='dunes'||zone.kind==='windows'||zone.kind==='flamingos'){
+    for(let i=0;i<370;i++){
+      const x=roll(i,18)*1640-820,z=roll(i,19)*1640-820;
+      if(Math.hypot(x,z)>850||Math.abs(x)<102)continue;
+      const y=groundAt(zone.x+x,zone.z+z);
+      if(zone.kind==='dunes'){
+        if(y>2 && y<9 && i%3===0)add('tree',x,z,.55+roll(i,20)*.57,i,44,18,i%5,y);
+      }else if(zone.kind==='windows'){
+        if(Math.abs(x)>285&&i%3===0)add('rock',x,z,.5+roll(i,20)*.9,i,134,49,i%5,y);
+      }else if(y>9 && i%2)add('tree',x,z,.6+roll(i,20)*.6,i,47,29,i%5,y);
+    }
+  }else if(zone.kind==='redwoods'||zone.kind==='pillars'||zone.kind==='socotra'){
+    const forest=zone.kind==='redwoods',peaks=zone.kind==='pillars';
+    for(let i=0;i<(forest?1350:peaks?290:540);i++){
+      const x=roll(i,17)*1720-860,z=roll(i,18)*1720-860;
+      if(Math.hypot(x,z)>875 || Math.abs(x)<(peaks?131:forest?64:77))continue;
+      if(!peaks && Math.abs(z+45*Math.sin(x/134))<47)continue;
+      if(forest && Math.abs(Math.abs(x)-341-51*Math.sin(z/151))<46)continue;
+      const scale=(peaks?.52:forest?.68:.53)+roll(i,19)*(peaks?.87:.66);
+      const clearance=(peaks?58:forest?24:39)*scale;
+      if(list.some(p=>(p.x-x)**2+(p.z-z)**2<(clearance+p.radius)**2))continue;
+      const y=groundAt(zone.x+x,zone.z+z);
+      if(y<4)continue;
+      add(peaks?'rock':'tree',x,z,scale,roll(i,20)*6.28,peaks?343:forest?267:69,
+        peaks?58:forest?16:36,i%5,y);
+    }
+  }else if(zone.kind==='basalt'){
+    // Seven-column clusters share their footprint with steering. Adjacent
+    // clusters overlap at the edges to form continuous stepped headlands.
+    for(let j=-14;j<=14;j++)for(const side of [-1,1])for(let k=0;k<7;k++){
+      const z=j*53+(k%2)*26;
+      const x=side*(127+k*48+47*Math.sin(z/153+zone.phase)+26*Math.cos(z/86));
+      if(Math.hypot(x,z)>850 || Math.abs(x)<99)continue;
+      const h=12+(k+1)*20*(.78+.33*Math.sin(z/77+side)+.22*Math.sin(z/36+k*.3))+roll(j,side*k)*22;
+      add('rock',x,z,1,0,h,34,(j+15+k)%5,0);
+    }
+  }else if(zone.kind==='grove'){
+    // Preserve a broad north-south passage, a cross trail through the
+    // central glade and two bends where the trail splits around the trees.
+    for(let i=0;i<2100;i++){
+      const x=roll(i,51)*1800-900,z=roll(i,52)*1800-900;
+      const r=Math.hypot(x,z);
+      if(r>920 || r<168 || Math.abs(x)<79 || Math.abs(z)<74)continue;
+      if(Math.abs(Math.abs(x)-335-85*Math.sin(z/154+zone.phase))<66)continue;
+      const scale=.88+roll(i,53)*.45;
+      if(list.some(p=>(p.x-x)**2+(p.z-z)**2<(42*scale+38*p.scale)**2))continue;
+      add('oak',x,z,scale,roll(i,54)*6.28,245,30,i%5);
+    }
+  }else if(zone.kind==='fjord'){
+    // Keep the water and the glade beyond its head clear for a straight flight.
+    for(const side of [-1,1]){
+      const castleZ=side>0?92:413;
+      add('hall',fjordAxis(zone,castleZ)+side*220,castleZ,side>0?1.1:.77,-side*Math.PI/2,158,63);
+      for(let j=0;j<15;j++){
+        const z=-128+j*51+roll(j,side)*8;
+        if(Math.abs(z-castleZ)<72) continue;
+        const s=.85+.25*roll(j,side+4);
+        add('lodge',fjordAxis(zone,z)+side*151,z,s,-side*Math.PI/2,31,24,j%5);
+      }
+    }
+    for(let i=0;i<3;i++){
+      for(const side of [-1,1]){
+        add('elder',side*106,-340-190*i+side*12,1,-side*Math.PI/2,184,51,i);
+      }
+    }
+    for(let i=0;i<850;i++){
+      const x=roll(i,31)*1480-740,z=roll(i,32)*1520-855;
+      if(Math.abs(x)<74 || Math.hypot(x,z)>904 || (z>-255 && Math.abs(x-fjordAxis(zone,z))<208))continue;
+      const y=groundAt(zone.x+x,zone.z+z);
+      if(y<5 || y>300 || list.some(p=>Math.hypot(x-p.x,z-p.z)<p.radius+12))continue;
+      const s=.6+roll(i,33)*1.03;
+      if(z< -227 && i%4) add('birch',x,z,s,i,73,20,i%3,y);
+      else add('pine',x,z,s,i,79,19,i%2,y);
+    }
+  }else if(zone.kind==='river'){
     const bridges=riverBridges(zone);
     // Stagger the landmarks on opposite banks and let smaller homes
     // line the waterfront between them. Keep the bridge approaches open.
@@ -78,7 +173,9 @@ export function layout(zone:District) {
       const z=roll(i,28)*1450-725;
       const x=(i%2?1:-1)*(110+roll(i,42)*520)+48*Math.sin(z/(142*zone.stretch)+zone.phase);
       if(Math.abs(x)<100) continue;
-      add('rock',x,z,.61+roll(i)*.82,i,(86+rand(chimneySeed(zone,i))*94)*(.72+roll(i,72)*.68),41,i);
+      const width=Math.max(1,.59+roll(i,26)*.68);
+      const height=(86+rand(chimneySeed(zone,i))*94)*(.72+roll(i,72)*.68);
+      add('rock',x,z,.61+roll(i)*.82,i,height,47*width,i);
     }
   }
   layouts.set(zone,list);

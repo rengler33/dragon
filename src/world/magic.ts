@@ -1,3 +1,4 @@
+import { VIEW_DISTANCE } from './visibility';
 import { Eruption } from './eruption';
 import * as T from 'three';
 import { hash01, smoothstep } from './noise';
@@ -148,9 +149,10 @@ export class Magic {
     if (this.cell===key) return;
     this.cell=key;
     const wanted=new Set<string>();
-    for(let i=regionIndex(x-2100);i<=regionIndex(x+2100);i++) for(let j=regionIndex(z-2100);j<=regionIndex(z+2100);j++) {
+    const reach=VIEW_DISTANCE+500;
+    for(let i=regionIndex(x-reach);i<=regionIndex(x+reach);i++) for(let j=regionIndex(z-reach);j<=regionIndex(z+reach);j++) {
       for (const w of wonders(i,j)) {
-        if (Math.hypot(x-w.x,z-w.z)>2100) continue;
+        if (Math.hypot(x-w.x,z-w.z)>reach) continue;
         const id=w.x+','+w.z+w.kind;
         wanted.add(id);
         if (!this.active.has(id)) this.active.set(id,this.create(w));

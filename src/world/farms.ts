@@ -11,15 +11,28 @@ import { treeAt } from './wonders';
 
 export const crops=['corn','cabbage','pumpkin','wheat','tomato'] as const;
 export type Crop=typeof crops[number];
+type Hut={x:number; y:number; z:number; yaw:number};
 export type Farm={
-  gate:number;
+  gate:number; hut:Hut;
   x:number; z:number; width:number; depth:number; seed:number;
   across:boolean; beds:Crop[]; heights:Float32Array;
 };
 
 // Aligned with the terrain's four-metre triangles. One patch of samples
 // serves the tilled soil, every plant and the sloping fence rails.
-function plot(x:number,z:number,length:number,seed:number,beds:Crop[],across=false):Farm|null{
+function hutSite(x:number,z:number,yaw:number):Hut|null{
+  let low=Infinity,high=-Infinity;
+  for(const dx of [-6,0,6]) for(const dz of [-6,0,6]){
+    const u=x+dx,v=z+dz,h=heightAt(u,v);
+    low=Math.min(low,h); high=Math.max(high,h);
+    if(low<2 || high-low>2.4 || roadDistance(u,v)<9 || railDistance(u,v)<16 ||
+       districtAt(u,v) || regionAt(u,v)!=='meadow' ||
+       outcropAt(u,v)?.rocks.some(r=>Math.hypot(u-r.x,v-r.z)<r.w+5)) return null;
+  }
+  return {x,y:high+.18,z,yaw};
+}
+
+function plot(x:number,z:number,length:number,seed:number,beds:Crop[],across=false,villageSide=0):Farm|null{
   const width=across?length:beds.length*24,depth=across?beds.length*24:length;
   const heights=new Float32Array((width/4+1)*(depth/4+1));
   let i=0,low=Infinity,high=-Infinity;
@@ -33,8 +46,19 @@ function plot(x:number,z:number,length:number,seed:number,beds:Crop[],across=fal
         (u && Math.abs(h-heights[i-1])>1.2) || (v && Math.abs(h-heights[i-width/4-1])>1.2)) return null;
     heights[i++]=h;
   }
+  // Face the gate from one side of the cart path. In villages use the
+  // outside edge so the hut stays clear of the ring of family homes.
   const gate=24*(1+Math.abs(seed)%(beds.length-1));
-  return {x,z,width,depth,across,beds,seed,heights,gate};
+  const first=hash01(seed,1,701)>.5?1:-1;
+  for(const side of villageSide?[villageSide]:[first,-first]){
+    for(const offset of [first*10,-first*10,first*17,-first*17]){
+      const row=gate+2+offset,along=side>0?length+9:-9;
+      const hut=across ? hutSite(x+along,z+row,-side*Math.PI/2)
+        : hutSite(x+row,z+along,side>0?Math.PI:0);
+      if(hut) return {x,z,width,depth,across,beds,seed,heights,gate,hut};
+    }
+  }
+  return null;
 }
 
 export function villagePlots(x:number,z:number,seed:number){
@@ -43,7 +67,7 @@ export function villagePlots(x:number,z:number,seed:number){
     const beds:Crop[]=side>0?['corn','pumpkin','cabbage']:['wheat','tomato','corn'];
     if(hash01(seed,side,726)>.5) beds.reverse();
     if(hash01(seed,side,727)>.5) beds.push(beds.shift()!);
-    const field=plot(Math.round(x/4)*4-36,Math.round(z/4)*4+side*108-8,16,seed+side,beds);
+    const field=plot(Math.round(x/4)*4-36,Math.round(z/4)*4+side*108-8,16,seed+side,beds,false,side);
     if(field) plots.push(field);
   }
   return plots;

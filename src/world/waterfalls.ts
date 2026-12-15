@@ -1,3 +1,4 @@
+import { coast } from './coasts';
 import { districtAt } from './districts';
 import * as THREE from 'three';
 import { CHUNK_SEGMENTS, CHUNK_SIZE } from './chunkData';
@@ -154,6 +155,15 @@ export function waterfallGeometry(cx: number, cz: number): THREE.BufferGeometry 
   // Feed cascades from the actual valley slopes. Each source belongs to
   // one chunk, even if the water flows across several chunk boundaries.
   const zone=districtAt(x+CHUNK_SIZE/2,z+CHUNK_SIZE/2)?.zone;
+  if(zone?.kind==='bay' && (coast(zone)==='cliffs'||coast(zone)==='glacier')){
+    // Follow each cliff downhill into salt water, including the braided
+    // edges of the fjord where a straight vertical ribbon would disappear.
+    for(let k=0;k<9;k++){
+      const z=zone.z-670+158*k;
+      const x=zone.x-85*Math.sin((z-zone.z)/180+zone.phase)+(k%2?-1:1)*(coast(zone)==='glacier'?410:275);
+      if(owns({x,z}))cascade(ribbons,{x,z,seed:k+zone.seed},cx*CHUNK_SIZE,cz*CHUNK_SIZE);
+    }
+  }
   if(zone?.kind==='spire' && zone.seed){
     for(let i=0;i<8;i++){
       const source={x:zone.x+(i%2?1:-1)*(220+hash01(i,1,zone.seed)*170),

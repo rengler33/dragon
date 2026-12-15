@@ -1,3 +1,5 @@
+import { VIEW_DISTANCE } from './visibility';
+import { glassContact, registerArch } from './glassContact';
 import * as T from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { gardenCenter, gardenDistance } from './regions';
@@ -33,7 +35,7 @@ class Glass {
     this.parts.push(g);
   }
 
-  tube(path:Path,radius:number,palette:number,steps=24,end=0.05,mode=0) {
+  tube(path:Path,radius:number,palette:number,steps=24,end=0.05,mode=0,spine?:T.Vector3[]) {
     const points=Array.from({length:steps+1},(_,k)=>path(k/steps));
     const curve=new T.CatmullRomCurve3(points);
     const g=new T.TubeGeometry(curve,steps,radius,8,false);
@@ -42,6 +44,7 @@ class Glass {
     for(let k=0;k<=steps;k++){
       const t=k/steps;
       curve.getPointAt(t,center);
+      spine?.push(center.clone());
       for(let j=0;j<=8;j++){
         const i=k*9+j;
         p.fromBufferAttribute(pos,i).lerp(center,(1-end)*t*t);
@@ -82,7 +85,7 @@ class Glass {
 function glassMaterial(fog:T.Fog) {
   return new T.ShaderMaterial({
     transparent:true,side:T.DoubleSide,forceSinglePass:true,vertexColors:true,
-    uniforms:{clock:{value:0},mist:{value:fog.color},farEdge:{value:fog.far}},
+    uniforms:{clock:{value:0},mist:{value:fog.color},nearEdge:{value:fog.near},farEdge:{value:fog.far}},
     vertexShader:`
       attribute vec4 rim;
       varying vec3 tint, N, eye;
@@ -98,7 +101,7 @@ function glassMaterial(fog:T.Fog) {
         gl_Position=projectionMatrix*p;
       }`,
     fragmentShader:`
-      uniform float clock,farEdge;
+      uniform float clock,nearEdge,farEdge;
       uniform vec3 mist;
       varying vec3 tint,N,eye;
       varying vec4 edge;
@@ -124,7 +127,7 @@ function glassMaterial(fog:T.Fog) {
           alpha=.65;
         }
         c+=fresnel*(edge.rgb*.48+.21)+glint*.94;
-        float fog=smoothstep(.13*farEdge,farEdge,length(eye));
+        float fog=smoothstep(nearEdge,farEdge,length(eye));
         gl_FragColor=vec4(mix(c,mist,fog),min(1.,alpha+fresnel*.34)*(1.-smoothstep(.88,1.,fog)));
         #include <colorspace_fragment>
       }`,
@@ -152,15 +155,19 @@ function bouquet(palette:number,material:T.Material){
 }
 
 function arches(material:T.Material){
-  const b=new Glass();
+  const b=new Glass(),tubes:T.Vector3[][]=[];
   for(let k=0;k<12;k++){
     const a=k*tau/12;
+    const spine:T.Vector3[]=[];
+    tubes.push(spine);
     b.tube(t=>{
       const angle=t*Math.PI,r=155+18*Math.sin(a+11*t);
       return new V(r*Math.cos(angle),-13+1.42*r*Math.sin(angle),24*Math.cos(a+11*t)+55*(t-.5));
-    },6,[1,3,2,1][k%4],48,1);
+    },6,[1,3,2,1][k%4],48,1,0,spine);
   }
-  return b.mesh(material);
+  const arch=b.mesh(material);
+  registerArch(arch.geometry,tubes);
+  return arch;
 }
 
 function falls(material:T.Material){
@@ -202,7 +209,7 @@ function lake(material:T.ShaderMaterial){
           gl_Position=projectionMatrix*v;
         }`,
       fragmentShader:`
-        uniform float clock,farEdge;
+        uniform float clock,nearEdge,farEdge;
         uniform vec3 mist;
         varying vec3 p;
         varying float dist;
@@ -215,7 +222,7 @@ function lake(material:T.ShaderMaterial){
           vec3 bands=.5+.5*cos(x*.056+p.z*.011+vec3(0.,2.,4.));
           col+=bands*mix(.06,.37,smoothstep(50.,185.,x));
           col+=.47*smoothstep(1.54,1.94,r);
-          float fog=smoothstep(.13*farEdge,farEdge,dist);
+          float fog=smoothstep(nearEdge,farEdge,dist);
           gl_FragColor=vec4(mix(col,mist,fog),.86*(1.-smoothstep(590.,760.,length(p.xz))));
           #include <colorspace_fragment>
         }`,
@@ -225,10 +232,64 @@ function lake(material:T.ShaderMaterial){
   return water;
 }
 
+const sway=.14, bob=46;
+type Swimmer={mesh:T.Mesh;center:T.Vector3;dx:number;dz:number};
+
+// Work in garden coordinates before the whole site is turned or translated.
+// Measure the transformed vertices so rotating a broad flower doesn't
+// accidentally reserve the empty corners of its original bounding box.
+function sculptureBounds(mesh:T.Mesh){
+  mesh.updateMatrix();
+  const bounds=new T.Box3(),v=new V();
+  const pos=mesh.geometry.getAttribute('position');
+  for(let i=0;i<pos.count;i++)bounds.expandByPoint(v.fromBufferAttribute(pos,i).applyMatrix4(mesh.matrix));
+  return bounds;
+}
+
+// Pick a clear loop once, including every possible heading and tilt of the
+// bell and trailing tentacles. Prefer nearby gaps to floating above the art.
+function swimRoute(mesh:T.Mesh,i:number,occupied:T.Box3[]):Swimmer{
+  const pos=mesh.geometry.getAttribute('position');
+  let radius=0,drop=0,top=0;
+  for(let k=0;k<pos.count;k++){
+    const r=Math.hypot(pos.getX(k),pos.getZ(k)),y=pos.getY(k);
+    radius=Math.max(radius,r+Math.abs(y)*sway);
+    drop=Math.max(drop,-y+r*sway);
+    top=Math.max(top,y+r*sway);
+  }
+  const scale=mesh.scale.x;
+  const padding=radius*scale+6,below=drop*scale+bob+6,above=top*scale+bob+6;
+  const side=i%2?1:-1,homeZ=-710+i*193;
+  const route={mesh,center:new V(),dx:0,dz:0};
+  let best=Infinity;
+  for(const width of [35,25,15,10])for(const depth of [28,16,10]){
+    for(let shift=-170;shift<=170;shift+=10){
+      const x=side*(45+width*1.57),z=homeZ+shift;
+      const rx=padding+width,rz=padding+depth;
+      let y=202;
+      for(const box of occupied){
+        if(x+rx<box.min.x || x-rx>box.max.x || z+rz<box.min.z || z-rz>box.max.z)continue;
+        y=Math.max(y,box.max.y+below);
+      }
+      const cost=Math.abs(shift)+(35-width)*2+(28-depth)+(y-202)*2;
+      if(cost>=best)continue;
+      best=cost;
+      route.center.set(x,y,z);
+      route.dx=side*width;
+      route.dz=depth;
+    }
+  }
+  const {center:{x,y,z},dx,dz}=route;
+  const rx=padding+Math.abs(dx),rz=padding+dz;
+  occupied.push(new T.Box3(new V(x-rx,y-below,z-rz),new V(x+rx,y+above,z+rz)));
+  return route;
+}
+
 export class GlassGarden {
   readonly group=new T.Group();
   private material:T.ShaderMaterial;
-  private swimmers:T.Mesh[]=[];
+  private swimmers:Swimmer[]=[];
+  private obstacles:T.Mesh[]=[];
 
   constructor(private fog:T.Fog){
     this.material=glassMaterial(fog);
@@ -247,6 +308,7 @@ export class GlassGarden {
     const {water,flowers,arch,cascade,pair}=this.models??=this.templates();
     this.group.clear();
     this.swimmers.length=0;
+    this.obstacles.length=0;
     this.group.add(water);
     const home=x===0 && z===5200;
     const seed=home?0:hash2(x,z,WORLD_SEED+642);
@@ -259,6 +321,7 @@ export class GlassGarden {
       ring.rotation.y=home?.13*k:(roll(i,2,65)-.5)*.7;
       if(!home) ring.scale.set(1+.33*roll(i,1,63),.9+.45*roll(i,1,64),1);
       this.group.add(ring);
+      this.obstacles.push(ring);
     }
     for(const side of [-1,1]){
       const waterfall=cascade.clone();
@@ -266,6 +329,7 @@ export class GlassGarden {
       waterfall.position.set(side*(home?356:340+roll(side,1,13)*95),0,fallsZ);
       if(!home) waterfall.scale.y=.74+.59*roll(side,2,91);
       this.group.add(waterfall);
+      this.obstacles.push(waterfall);
       for(let k=0;k<16;k++){
         const plant=flowers[(k*3+side+2+seed%5)%5].clone();
         const inner=k<7;
@@ -276,18 +340,21 @@ export class GlassGarden {
         plant.scale.setScalar(0.56+roll(k,side,54)*(inner?0.56:1.11));
         plant.rotation.y=k*2.4;
         this.group.add(plant);
+        this.obstacles.push(plant);
       }
     }
+    const occupied=this.obstacles.map(sculptureBounds);
     for(let i=0;i<8;i++){
       const swimmer=pair[i%2].clone();
       swimmer.scale.setScalar(.55+.45*roll(i,0,60));
-      this.swimmers.push(swimmer);
+      this.swimmers.push(swimRoute(swimmer,i,occupied));
       this.group.add(swimmer);
+      this.obstacles.push(swimmer);
     }
   }
 
-  update(x:number,z:number,time:number){
-    this.group.visible=gardenDistance(x,z)<3000;
+  prepare(x:number,z:number){
+    this.group.visible=gardenDistance(x,z)<VIEW_DISTANCE+1350;
     if(!this.group.visible) return;
     const center=gardenCenter(x,z);
     if(this.group.position.x!==center.x || this.group.position.z!==center.z) this.build(center.x,center.z);
@@ -295,13 +362,29 @@ export class GlassGarden {
     // Vary the approach direction in distant gardens.
     const turn=hash01(center.x,center.z,432);
     this.group.rotation.y=center.z===5200 && center.x===0 ? 0 : Math.floor(turn*4)*Math.PI/2;
+  }
+
+  update(x:number,z:number,time:number){
+    this.prepare(x,z);
+    if(!this.group.visible)return;
     this.material.uniforms.clock.value=time;
+    this.material.uniforms.nearEdge.value=this.fog.near;
     this.material.uniforms.farEdge.value=this.fog.far;
-    this.swimmers.forEach((m,i)=>{
+    this.swim(time);
+  }
+
+  avoid(p:{x:number;y:number;z:number},time:number,step:number,yaw:number,floor?:(x:number,z:number)=>number){
+    if(!this.group.visible)return;
+    this.swim(time);
+    glassContact(p,this.group,this.obstacles,step,yaw,floor?16:3,floor);
+  }
+
+  private swim(time:number){
+    this.swimmers.forEach(({mesh:m,center,dx,dz},i)=>{
       const t=time*.35+i*2.4;
-      m.position.set((i%2?1:-1)*(100+35*Math.sin(t)),202+46*Math.cos(t),-710+i*193+28*Math.sin(t));
+      m.position.set(center.x+dx*Math.sin(t),center.y+bob*Math.cos(t),center.z+dz*Math.sin(t));
       m.rotation.y=t*.6;
-      m.rotation.z=.14*Math.sin(t);
+      m.rotation.z=sway*Math.sin(t);
     });
   }
 }

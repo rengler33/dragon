@@ -1,3 +1,6 @@
+import { climateAt } from './climate';
+import { shoreDistance } from './continents';
+import { bayHeight } from './coasts';
 import { WORLD_SEED } from './seed';
 import { hash2, hash01, smoothstep } from './noise';
 
@@ -10,23 +13,44 @@ const types=[
   {kind:'surf',x:4000,z:4000,sky:0x9ecdec,ground:[0.06,0.29,0.42]},
   {kind:'salt',x:8000,z:-4000,sky:0xf3b9cf,ground:[0.94,0.75,0.69]},
   {kind:'river',x:0,z:-4000,sky:0xffdfc1,ground:[0.19,0.36,0.12]},
+  {kind:'forge',x:8000,z:4000,sky:0xe9cbb2,ground:[.22,.17,.14]},
+  {kind:'fjord',x:4000,z:8000,sky:0xc6cfef,ground:[.12,.26,.21]},
+  {kind:'caldera',x:-8000,z:8000,sky:0x99d4db,ground:[.10,.25,.14]},
+  {kind:'bay',x:12000,z:8000,sky:0xa3dede,ground:[.05,.29,.09]},
+  {kind:'grove',x:0,z:8000,sky:0x87ced0,ground:[.036,.105,.04]},
 ] as const;
-type Template=typeof types[number];
+// Nature reserves use the extra provincial cell, leaving the regular towns intact.
+const reserves=[
+  {kind:'redwoods',x:-12000,z:0,sky:0xa8cec4,ground:[.067,.15,.043]},
+  {kind:'pillars',x:20000,z:0,sky:0xc0d9de,ground:[.075,.22,.08]},
+  {kind:'springs',x:4000,z:16000,sky:0x9adaf5,ground:[.46,.42,.19]},
+  {kind:'basalt',x:4000,z:-16000,sky:0xb7ccde,ground:[.084,.098,.126]},
+  {kind:'socotra',x:-12000,z:16000,sky:0xffdda5,ground:[.66,.4,.19]},
+  {kind:'dunes',x:-28000,z:0,sky:0x8ad5f3,ground:[.95,.84,.61]},
+  {kind:'windows',x:20000,z:-16000,sky:0x95cced,ground:[.57,.19,.075]},
+  {kind:'icefall',x:-12000,z:-16000,sky:0xbad4e8,ground:[.57,.79,.94]},
+  {kind:'baobabs',x:20000,z:16000,sky:0xffc07d,ground:[.54,.29,.074]},
+  {kind:'flamingos',x:4000,z:32000,sky:0xffd1c8,ground:[.42,.48,.18]},
+] as const;
+type Template=typeof types[number]|typeof reserves[number];
 export type District=Omit<Template,'x'|'z'> & {
   x:number; z:number; seed:number; phase:number; stretch:number; width:number;
 };
-export const districts:District[]=types.map(t=>({...t,seed:0,phase:0,stretch:1,width:1}));
+const templates:District[]=[...types,...reserves].map(t=>({...t,seed:0,phase:0,stretch:1,width:1}));
+export const districts=templates.slice(0,types.length);
 
 // Keep the original destinations intact. Distant copies are identified by
 // their actual centres, independent of worker, travel order and cache history.
 const recent=new Map<number,District>();
 function instance(index:number,i:number,j:number){
-  const base=districts[index],x=i*4000,z=j*4000;
+  const base=templates[index],x=i*4000,z=j*4000;
   if(x===base.x && z===base.z) return base;
   const key=i*8388608+j;
   let zone=recent.get(key);
   if(!zone){
-    const seed=hash2(i,j,WORLD_SEED+5011)||1;
+    // Craters occupy even/even cells. Offset one axis to avoid identical
+    // XOR hashes at opposite coordinates without changing the older regions.
+    const seed=hash2(i,base.kind==='caldera'?j+1:j,WORLD_SEED+5011)||1;
     zone={...base,x,z,seed,phase:hash01(0,1,seed)*6.28,
       stretch:.63+.88*hash01(0,2,seed),width:.76+.56*hash01(0,3,seed)};
     if(recent.size>=32) recent.delete(recent.keys().next().value!);
@@ -42,15 +66,46 @@ export function nearestDistrict(base:District,x:number,z:number){
 }
 
 
+// Keep the original recurring sites. An extra site in each outlying
+// province follows its climate, with archipelagos in the ocean instead.
+const provinces=new Map<number,number>();
+function provincialIndex(i:number,j:number){
+  const key=i*8388608+j;
+  const cached=provinces.get(key);
+  if(cached!==undefined)return cached;
+  const x=i*4000,z=j*4000;
+  if(Math.max(Math.abs(x),Math.abs(z))<10800)return -1;
+  const climate=climateAt(x,z),roll=hash01(i,j,WORLD_SEED+663);
+  const named=reserves.find(d=>d.x===x && d.z===z);
+  const offshore=shoreDistance(x,z)<0;
+  const reserve=!offshore && hash01(i,j,WORLD_SEED+1128)<.46;
+  const type=named?.kind ?? (reserve
+    ? reserves[Math.floor(roll*reserves.length)].kind
+    : offshore?'bay':climate>.23?(roll<.58?'fjord':'forge')
+    :climate<-.23?(roll<.63?'chimneys':'salt'):roll<.5?'river':'spire');
+  const index=templates.findIndex(d=>d.kind===type);
+  provinces.set(key,index);
+  if(provinces.size>64)provinces.delete(provinces.keys().next().value!);
+  return index;
+}
+export function nearestProvince(x:number,z:number){
+  const i=1+4*Math.round((x-4000)/16000),j=4*Math.round(z/16000);
+  const index=provincialIndex(i,j);
+  return index<0?undefined:instance(index,i,j);
+}
+
+const grid=[[-1,-1,-1,-1],[-1,3,6,2],[10,7,8,9],[5,1,4,0]];
 export function districtAt(x:number,z:number){
   const i=Math.round(x/4000),j=Math.round(z/4000);
-  if(!(j&1)) return;
-  const index=(j&3)===3 ? [5,1,4,0][i&3] : [-1,3,-1,2][i&3];
-  if(index<0) return;
+  const index=(i&3)===1 && (j&3)===0?provincialIndex(i,j):grid[j&3][i&3];
+  // Keep the original alpine ridge north of the capital above the tree line.
+  if(index<0 || (i===0 && j===-2)) return;
   const dx=x-4000*i,dz=z-4000*j;
   if(dx*dx+dz*dz>=1650**2) return;
   const r=Math.sqrt(dx*dx+dz*dz);
-  return {zone:instance(index,i,j),dx,dz,r,weight:smoothstep(1650,920,r)};
+  const edge=templates[index].kind==='grove'?1250:1650;
+  if(r>=edge)return;
+  return {zone:instance(index,i,j),dx,dz,r,weight:smoothstep(edge,920,r)};
 }
 
 // Town coordinates run along the water, with a level strip on each bank.
@@ -63,6 +118,26 @@ export function riverBridges(zone:District){
   return [-gap,0,gap].map(z=>({x:riverBend(zone,z),z}));
 }
 
+export function fjordAxis(zone:District,z:number){
+  return 33*Math.sin(z/163+zone.phase);
+}
+
+// The uncut cone is also the top of the rock bridge above the entrance.
+export function craterHeight(zone:District,x:number,z:number){
+  const r=Math.hypot(x,z),a=Math.atan2(x,z),p=zone.phase;
+  const flank=Math.sin(11*a+p)+.55*Math.cos(23*a-p)+.28*Math.sin(39*a);
+  const ridge=552+20*flank+19*Math.sin(5*a+p);
+  const crest=412+38*flank+26*Math.cos(6*a-p)-86*smoothstep(-.78,-1,Math.cos(a));
+  const bed=-26+43*smoothstep(145,235,r+9*flank);
+  return bed+crest*smoothstep(205,ridge,r)*smoothstep(1000,ridge,r);
+}
+
+// Curving shelves rise northwards. Terrain and mineral pools share this contour.
+export function springLevel(x:number,z:number,phase:number){
+  return Math.max(0,Math.min(13,(684-z-.00052*x*x+26*Math.sin(x/69+phase)
+    +10*Math.sin(x/26+z/131)+16*Math.sin(z/86+x/120))/105));
+}
+
 export function districtHeight(x:number,z:number,base:number){
   const d=districtAt(x,z);
   if(!d) return base;
@@ -73,6 +148,75 @@ export function districtHeight(x:number,z:number,base:number){
   const wave=Math.sin(u/78+Math.cos(v/96))*Math.cos(v/112);
   let h:number;
   switch(zone.kind){
+    case 'dunes': {
+      // Offset crescent crests and steepen the lee side of each dune.
+      const w=dx/65+phase+.46*Math.sin(dz/124);
+      const a=dz/39+.81*Math.cos(w)+.48*Math.sin(dx/135+dz/112);
+      const ridge=.5+.5*Math.sin(a-.55*Math.cos(a));
+      h=-14+ridge*49+10*Math.sin(w+dz/150)+7*wave;
+      break;
+    }
+    case 'windows': {
+      const fins=Math.abs(Math.sin(dx/82+.34*Math.sin(dz/155+phase)));
+      h=20+9*wave+smoothstep(225,490,Math.abs(dx))*(42+178*fins**6+45*wave);
+      break;
+    }
+    case 'icefall': {
+      const shoulder=smoothstep(330,660,Math.abs(dx)+52*wave);
+      h=-32+shoulder*(186+81*wave+70*Math.sin(dz/88));
+      break;
+    }
+    case 'baobabs':
+      h=22+9*wave+smoothstep(190,800,Math.abs(dx))*(24+27*wave)
+        +smoothstep(540,900,-dz)*(54+31*wave);
+      break;
+    case 'flamingos':
+      h=-6+smoothstep(235,390,Math.abs(dx)+48*wave+dz*.06)*18+
+        smoothstep(490,840,Math.abs(dx))*(123+85*wave)+smoothstep(610,800,Math.abs(dz))*24;
+      break;
+    case 'redwoods':
+      h=17+6*wave+smoothstep(65,630,Math.abs(dx))*(56+45*wave)
+        -25*smoothstep(43,14,Math.abs(dx-33*Math.sin(dz/124+phase)));
+      break;
+    case 'pillars':
+      h=-12+27*smoothstep(32,104,Math.abs(dx-34*Math.sin(v/125)))+
+        smoothstep(150,720,Math.abs(dx))*(104+78*wave);
+      break;
+    case 'basalt':
+      h=-25+smoothstep(330,680,Math.abs(dx))*(132+60*wave);
+      break;
+    case 'socotra':
+      h=32+23*wave+smoothstep(180,590,Math.abs(dx))*(76+53*wave)
+        +54*smoothstep(420,650,-dz)-92*smoothstep(580,860,dz);
+      break;
+    case 'springs': {
+      const q=springLevel(dx,dz,phase);
+      h=12+16*(Math.floor(q)+smoothstep(.78,1,q-Math.floor(q)))+wave*16*smoothstep(775,935,r);
+      break;
+    }
+    case 'grove':
+      h=16+wave*8+4*Math.sin(u/42+v/92)+smoothstep(180,760,Math.abs(dx))*(43+39*wave);
+      break;
+    case 'bay': h=bayHeight(zone,dx,dz,r,wave); break;
+    case 'caldera': {
+      const cut=smoothstep(185,290,dz)*smoothstep(210,110,Math.abs(dx));
+      h=craterHeight(zone,dx,dz)*(1-cut)+cut*(12+5*wave);
+      break;
+    }
+    case 'forge': {
+      const bank=smoothstep(260,620,Math.abs(dx));
+      h=16+bank*(62+31*wave+19*Math.cos(v/64))+smoothstep(680,930,r)*(37+30*wave);
+      break;
+    }
+    case 'fjord': {
+      const bank=Math.abs(dx-fjordAxis(zone,dz));
+      const shore=Math.hypot(bank,Math.max(0,-dz-95));
+      const peaks=.5+.5*Math.sin(u/78+Math.cos(v/87))*Math.cos(v/128);
+      const forest=smoothstep(-245,-415,dz);
+      h=-23+31*smoothstep(92,136,shore)+forest*(28+wave*17)
+        +smoothstep(285,585,bank)*(184+peaks**2*363+47*Math.cos(v/83));
+      break;
+    }
     case 'river': {
       const bank=Math.abs(dx-riverBend(zone,dz));
       const peaks=(.5+.5*Math.sin(u/69+Math.cos(v/88))*Math.cos(v/91))**3;

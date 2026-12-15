@@ -7,9 +7,9 @@ const IN_FLIGHT = 2;
 const MOSAIC = Math.ceil(MAP_RANGE / MAP_TILE);
 
 const EMOJI: Record<MapIcon, string> = {
-  river:'🏮',marsh:'🪷',spire:'🌿',chimneys:'🏜️',surf:'🌊',salt:'🐚',rail:'🚂',capital: '🏰', castle: '🏰', village: '🏡', tree: '🌳', volcano: '🌋', glass: '💎',
+  dunes:'🏖️',windows:'🌄',icefall:'🧊',baobabs:'🌳',flamingos:'🦩',redwoods:'🌲',pillars:'⛰️',springs:'♨️',basalt:'🪨',socotra:'🌴',grove:'🌳',bay:'🏝️',caldera:'🏞️',forge:'⛰️',fjord:'❄️',river:'🏮',marsh:'🪷',spire:'🌿',chimneys:'🏜️',surf:'🌊',salt:'🐚',rail:'🚂',capital: '🏰', castle: '🏰', village: '🏡', tree: '🌳', volcano: '🌋', glass: '💎',
 };
-const BIG: Record<MapIcon, number> = { river:1.35,marsh:1.3,spire:1.3,chimneys:1.3,surf:1.3,salt:1.3,rail:1.1,capital: 1.5, castle: 1.05, village: 0.85, tree: 0.95, volcano: 1.4, glass: 1.4 };
+const BIG: Record<MapIcon, number> = { dunes:1.4,windows:1.4,icefall:1.4,baobabs:1.4,flamingos:1.4,redwoods:1.4,pillars:1.4,springs:1.4,basalt:1.4,socotra:1.4,grove:1.4,bay:1.4,caldera:1.4,forge:1.4,fjord:1.4,river:1.35,marsh:1.3,spire:1.3,chimneys:1.3,surf:1.3,salt:1.3,rail:1.1,capital: 1.5, castle: 1.05, village: 0.85, tree: 0.95, volcano: 1.4, glass: 1.4 };
 
 /**
  * A round map that turns with the dragon, so up on the map is always straight

@@ -1,3 +1,11 @@
+import { natureReserve } from './natureReserve';
+import { VIEW_DISTANCE } from './visibility';
+import { chimney } from './hoodoos';
+import { fireflyWood } from './fireflyWood';
+import { bay } from './bay';
+import { caldera } from './caldera';
+import { frostfjord } from './fjord';
+import { forge } from './forge';
 import { riverTown } from './riverTown';
 import { palace, highBridge } from './elven';
 import { hash01 } from './noise';
@@ -5,7 +13,7 @@ import { chimneySeed,crossings,layout,rand } from './districtLayout';
 import * as T from 'three';
 import { Parts } from '../game/parts';
 import type { Point } from '../game/dragonSurfaces';
-import { districts, nearestDistrict, type District } from './districts';
+import { districtAt, districts, nearestProvince, nearestDistrict, type District } from './districts';
 import { groundAt } from './terrain';
 
 
@@ -46,36 +54,6 @@ function lilies(){
     p.add(gold,[x,2.2,z],[1.3,.87,1.3],[0,0,0],rock);
   }
   return p.mesh(mat);
-}
-
-function chimney(seed:number){
-  const p=new Parts(),height=71+rand(seed)*94;
-  const shoulder=rand(seed,38)*22+10;
-  const profile=[[0,-52],[52,-22],[44,5],[shoulder+9,32],[shoulder,55],[12,83],[16,94],[0,95]];
-  for(let i=1;i<profile.length;i++){
-    const [r,y]=profile[i-1],[r2,y2]=profile[i];
-    p.rod([0,0xaa5235,0xbd6544,0xde9265,0xf0c59b,0xe4ac78,0xc26d41,0x75392b][i],
-      [0,y*height/95,0],[0,y2*height/95,0],r,r2);
-  }
-  p.add(0x863b30,[2,height,0],[24,13,21],[.13,seed,.12],rock);
-  // Erosion leaves one-sided flutes and ledges. Only a few pinnacles are inhabited.
-  for(let i=0;i<6;i++){
-    const a=i*2.4;
-    p.rod(i%2?0xc88558:0xd68c5d,polar(a,27,-13),polar(a,9,height*(.47+.32*rand(seed,i))),19,5);
-  }
-  if(seed%3===0) for(let j=0;j<2;j++) for(let i=0;i<7;i++){
-    if(rand(i+seed,j)<.32)continue;
-    const a=i*tau/7,r=shoulder+(j?0:9),h=(j?54:32)*height/95;
-    p.add(0x43282b,polar(a,r,h),[2.2,4.3,1.6],[0,a,0],rock);
-    p.add(0x955131,polar(a,r+1,h-4),[5,.8,3],[0,a,0],rock);
-  }
-  const mesh=p.mesh(mat);
-  const vertices=mesh.geometry.getAttribute('position');
-  for(let i=0;i<vertices.count;i++){
-    const h=vertices.getY(i);
-    vertices.setX(i,vertices.getX(i)+(rand(seed,13)-.5)*h*.32);
-  }
-  return mesh;
 }
 
 // Each strip curls from deep blue at the foot into a foaming overhang.
@@ -128,6 +106,12 @@ function saltSpiral(zone:District){
 
 function build(zone:District){
   const group=new T.Group();
+  if(zone.kind==='dunes'||zone.kind==='windows'||zone.kind==='icefall'||
+     zone.kind==='baobabs'||zone.kind==='flamingos'||zone.kind==='redwoods'||zone.kind==='pillars'||zone.kind==='socotra'||
+     zone.kind==='basalt'||zone.kind==='springs')return natureReserve(group,zone);
+  if(zone.kind==='grove')return fireflyWood(group,zone);
+  if(zone.kind==='bay')return bay(group,zone);
+  if(zone.kind==='caldera')return caldera(group,zone);
   const roll=(i:number,k=0)=>hash01(i,k,9123^zone.seed);
   function place(template:T.Mesh,x:number,z:number,s=1,yaw=0,y=groundAt(zone.x+x,zone.z+z)){
     const m=template.clone();
@@ -140,9 +124,21 @@ function build(zone:District){
   particles.setAttribute('position',new T.Float32BufferAttribute(points,3));
   const sparks=new T.Points(particles,new T.PointsMaterial({size:marsh?2.6:1.9,color:marsh?0xffec67:0xfffee0,transparent:true,opacity:.78,depthWrite:false}));
   if(marsh||zone.kind==='spire'||zone.kind==='salt')group.add(sparks);
+  let riverBoats:((t:number)=>void)|undefined;
   const waves:T.Mesh[]=[];
-  if(zone.kind==='river'){
-    riverTown(group,zone);
+  const north=zone.kind==='fjord'?frostfjord(group,zone):undefined;
+  if(zone.kind==='forge'){
+    const embers=forge(group,zone);
+    return {group,dispose(){
+      for(const m of group.children) if(m instanceof T.Mesh || m instanceof T.Points) m.geometry.dispose();
+      embers.material.dispose();
+      sparks.material.dispose();
+    },update(t:number){embers.position.y=3*Math.sin(t*.6);}};
+  }else if(north){
+    sparks.material.color.setHex(0xfffaff);
+    group.add(sparks);
+  }else if(zone.kind==='river'){
+    riverBoats=riverTown(group,zone);
   }else if(marsh){
     const tree=cypress(),flowers=lilies();
     for(const item of layout(zone))
@@ -192,6 +188,7 @@ function build(zone:District){
   // Clones share geometry within one site. Release each buffer once when
   // replacing the site; the common architecture materials stay alive.
   function dispose(){
+    north?.dispose();
     const geometries=new Set<T.BufferGeometry>();
     for(const node of group.children){
       if(node instanceof T.InstancedMesh) node.dispose();
@@ -201,6 +198,8 @@ function build(zone:District){
     sparks.material.dispose();
   }
   return {group,dispose,update(t:number){
+    riverBoats?.(t);
+    north?.update(t);
     sparks.position.y=4*Math.sin(t*.6);sparks.rotation.y=.008*t;
     waves.forEach((m,i)=>{m.scale.y=(.92+.1*Math.sin(t*1.34*zone.stretch+i+zone.phase))*m.scale.x;});
   }};
@@ -208,13 +207,18 @@ function build(zone:District){
 
 export class Sanctuaries {
   readonly group=new T.Group();
-  private sites=new Map<District,ReturnType<typeof build>>();
+  private sites=new Map<District | undefined,ReturnType<typeof build>>();
   update(x:number,z:number,t:number){
-    for(const zone of districts){
-      const current=nearestDistrict(zone,x,z);
+    for(const zone of [...districts,undefined]){
+      const current=zone?nearestDistrict(zone,x,z):nearestProvince(x,z);
+      if(!current || (current.kind==='grove' && !districtAt(current.x,current.z))){
+        const previous=this.sites.get(zone);
+        if(previous)previous.group.visible=false;
+        continue;
+      }
       const {x:cx,z:cz}=current;
       let site=this.sites.get(zone);
-      if(Math.hypot(x-cx,z-cz)>2650){
+      if(Math.hypot(x-cx,z-cz)>VIEW_DISTANCE+1250){
         if(site)site.group.visible=false;
         continue;
       }

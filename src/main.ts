@@ -1,3 +1,7 @@
+import { FOG_START } from './world/visibility';
+import { coast } from './world/coasts';
+import { MarineLife } from './world/marine';
+import { keepCameraClear } from './world/mountain';
 import { arrive } from './game/destinations';
 import { avoidAirship } from './world/airship';
 import { Sanctuaries } from "./world/sanctuaries";
@@ -19,7 +23,7 @@ import { createFlightState, FLIGHT, stepFlight } from './game/flight';
 import { Input } from './game/input';
 import { Minimap } from './game/minimap';
 import { ChunkManager, VIEW_DISTANCE } from './world/chunks';
-import { flightFloor, groundAt, WATER_LEVEL } from './world/terrain';
+import { flightFloor, groundAt } from './world/terrain';
 
 const params = new URLSearchParams(location.search);
 const debug = params.has('debug');
@@ -33,7 +37,7 @@ const ZENITH = new THREE.Color(0x4f9fe6);
 
 const scene = new THREE.Scene();
 scene.background = HORIZON;
-scene.fog = new THREE.Fog(HORIZON, VIEW_DISTANCE * 0.13, VIEW_DISTANCE);
+scene.fog = new THREE.Fog(HORIZON, VIEW_DISTANCE * FOG_START, VIEW_DISTANCE);
 
 const weather = new Weather(HORIZON,ZENITH,scene.fog,VIEW_DISTANCE);
 scene.add(weather.precipitation);
@@ -78,23 +82,17 @@ sky.renderOrder = -10;
 sky.frustumCulled = false;
 scene.add(sky);
 
-// Water: one big flat sheet that follows the player.
-const water = new THREE.Mesh(
-  new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
-  new THREE.MeshLambertMaterial({ color: 0x3f9fd8, transparent: true, opacity: 0.82 }),
-);
-water.scale.setScalar(VIEW_DISTANCE * 2.4);
-water.renderOrder = 0;
-scene.add(water);
-
 const chunks = new ChunkManager();
+const marine=new MarineLife();
+scene.add(marine.group);
 const flocks = new Flocks();
 const flyby = new Flyby();
 const magic = new Magic();
 const sanctuaries=new Sanctuaries();
 scene.add(sanctuaries.group);
 const ocean=new THREE.Color(0x3f9fd8);
-const waters={river:new THREE.Color(0x359d98),marsh:new THREE.Color(0x33756c),surf:new THREE.Color(0x175da4),salt:new THREE.Color(0xeb83a0),spire:ocean,chimneys:ocean};
+const polarSea=new THREE.Color(0x285c92);
+const waters={dunes:new THREE.Color(0x06b6c7),windows:ocean,icefall:new THREE.Color(0x27749b),baobabs:ocean,flamingos:new THREE.Color(0x4ea5ae),redwoods:new THREE.Color(0x227879),pillars:new THREE.Color(0x218681),basalt:new THREE.Color(0x1e6380),socotra:new THREE.Color(0x18b8c7),springs:ocean,grove:ocean,bay:new THREE.Color(0x118f99),caldera:new THREE.Color(0x21bcb5),forge:ocean,fjord:new THREE.Color(0x257f9e),river:new THREE.Color(0x359d98),marsh:new THREE.Color(0x33756c),surf:new THREE.Color(0x175da4),salt:new THREE.Color(0xeb83a0),spire:ocean,chimneys:ocean};
 const transport=new Transport();
 scene.add(transport.group);
 scene.add(chunks.group, flocks.group, flyby.group, magic.group);
@@ -179,29 +177,38 @@ function frame(now: number): void {
     return;
   }
   const controls=input.poll();
+  garden.prepare(state.x,state.z);
   stepFlight(state, controls, dt, flightFloor, skirtIslands, (s,elapsed,step)=>{
     avoidAirship(s,worldTime+elapsed,step,flightFloor);
+    garden.avoid(s,worldTime+elapsed,step,s.yaw,flightFloor);
   });
   dragon.update(dt, state);
   const family = dragon.breed.family;
   chase.update(dt, state, flightFloor, family === 'river' ? 9 : family === 'wyvern' ? 4 : 2);
+  keepCameraClear(camera.position,state);
   avoidAirship(camera.position,worldTime+dt,0);
+  garden.avoid(camera.position,worldTime+dt,0,state.yaw);
   chunks.update(state.x, state.z, 4);
   worldTime += dt;
   chunks.animate(worldTime);
+  marine.update(state.x,state.z,worldTime);
   flocks.update(state.x,state.z,worldTime);
   flyby.update(dt,state,dragon.breed);
   magic.update(dt,worldTime,state);
   transport.update(state.x,state.z,worldTime);
   sanctuaries.update(state.x,state.z,worldTime);
   const district=districtAt(state.x,state.z);
-  water.material.color.copy(ocean);
-  if(district) water.material.color.lerp(waters[district.zone.kind],district.weight);
+  chunks.seaMaterial.uniforms.tint.value.copy(ocean);
+  if(district){
+    const style=district.zone.kind==='bay'?coast(district.zone):null;
+    const tint=style==='glacier'||style==='ice'?polarSea:waters[district.zone.kind];
+    chunks.seaMaterial.uniforms.tint.value.lerp(tint,district.weight);
+  }
 
   weather.update(camera,worldTime,canvas.height);
   garden.update(state.x,state.z,worldTime);
   sky.position.copy(camera.position);
-  water.position.set(state.x, WATER_LEVEL, state.z);
+
 
   renderer.render(scene, camera);
   minimap.update(state.x, state.z, state.yaw);

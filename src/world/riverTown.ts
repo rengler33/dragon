@@ -177,6 +177,8 @@ function moonBridge(b:Batch){
   }
 }
 
+const landings=[-485,-178,173,485];
+
 // Fit the quay to the same curved banks as the terrain and the houses.
 function waterfront(b:Batch,zone:District){
   const bend=(z:number)=>riverBend(zone,z);
@@ -196,7 +198,7 @@ function waterfront(b:Batch,zone:District){
     for(const {z,x} of riverBridges(zone)){
       b.add(cube,0xd4bf9e,x+side*145,6.1,z,118,.45,13);
     }
-    for(const z of [-485,-178,173,485]){
+    for(const z of landings){
       if(side*z<0) continue;
       const x=bend(z);
       // Stepped landing with a timber pier and a moored canopied skiff.
@@ -204,17 +206,19 @@ function waterfront(b:Batch,zone:District){
       b.add(cube,wood,x+side*48,1.65,z,19,1.1,12);
       for(const u of [41,53]) for(const v of [-5,5])
         b.add(mast,wood,x+side*u,1.3,z+v,.65,5,.65);
-      const boat=x+side*32;
-      b.add(cube,wood,boat,.7,z,9,2.6,24);
-      for(const sign of [-1,1]){
-        b.add(cube,wood,boat,1.6,z+sign*14,8,2,5,0,sign*.39);
-        b.add(cube,red,boat+sign*4,2.2,z,.6,1,26);
-        for(const v of [-6,6]) b.add(mast,wood,boat+sign*3.7,4,z+v,.28,5,.28);
-        b.add(cube,0xd79440,boat+sign*2.5,6.6,z,16,.6,5,Math.PI/2,-sign*.32);
-      }
-      lantern(b,boat,4.35,z+7);
     }
   }
+}
+
+function skiff(b:Batch){
+  b.add(cube,wood,0,.7,0,9,2.6,24);
+  for(const sign of [-1,1]){
+    b.add(cube,wood,0,1.6,sign*14,8,2,5,0,sign*.39);
+    b.add(cube,red,sign*4,2.2,0,.6,1,26);
+    for(const v of [-6,6]) b.add(mast,wood,sign*3.7,4,v,.28,5,.28);
+    b.add(cube,0xd79440,sign*2.5,6.6,0,16,.6,5,Math.PI/2,-sign*.32);
+  }
+  lantern(b,0,4.35,7);
 }
 
 export function riverTown(group:THREE.Group,zone:District){
@@ -224,6 +228,13 @@ export function riverTown(group:THREE.Group,zone:District){
     return b.build()!;
   }
   group.add(new THREE.Mesh(model(b=>waterfront(b,zone)),mat));
+  const hull=model(skiff);
+  const gap=riverBridges(zone)[2].z;
+  const boats=landings.map(dock=>{
+    const mesh=new THREE.Mesh(hull,mat);
+    group.add(mesh);
+    return {mesh,dock,span:Math.min(84,Math.abs(Math.abs(dock)-gap)-38)};
+  });
   const bridge=model(moonBridge);
   for(const {x,z} of riverBridges(zone)){
     const mesh=new THREE.Mesh(bridge,mat);
@@ -253,4 +264,15 @@ export function riverTown(group:THREE.Group,zone:District){
       group.add(batch);
     }
   }
+  // Each skiff loops between two bridges, slowing as it comes alongside its pier.
+  return (t:number)=>boats.forEach(({mesh:boat,dock,span},i)=>{
+    const side=Math.sign(dock);
+    const phase=t*(.054+.006*i)+zone.phase+i*1.7;
+    const a=phase-.65*Math.sin(phase);
+    const z=dock+span*Math.sin(a);
+    const dx=(riverBend(zone,z+1)-riverBend(zone,z-1))*.5;
+    const dz=span*Math.cos(a);
+    boat.position.set(riverBend(zone,z)+side*27*Math.cos(a),.16*Math.sin(t*1.7+i),z);
+    boat.rotation.set(.014*Math.cos(t+i),Math.atan2(dx*dz-side*27*Math.sin(a),dz),.031*Math.sin(t*1.2+i),'YXZ');
+  });
 }

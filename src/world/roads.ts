@@ -55,7 +55,8 @@ export function routesFrom(i: number, j: number): Point[][] {
     if(!k) return true;
     const q=path[k-1], n=Math.ceil(Math.hypot(q.x-p.x,q.z-p.z)/96);
     for(let step=0;step<n;step++){
-      if(protectedTerrain(p.x+(q.x-p.x)*step/n,p.z+(q.z-p.z)*step/n,55)) return false;
+      const x=p.x+(q.x-p.x)*step/n,z=p.z+(q.z-p.z)*step/n;
+      if(protectedTerrain(x,z,55) || heightAt(x,z)<-35) return false;
     }
     return true;
   }));

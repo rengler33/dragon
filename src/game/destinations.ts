@@ -9,6 +9,21 @@ export const destinations = [
   { name: 'Marsh', icon: '🪷', x: -4000, z: -3380, altitude: 110 },
   { name: 'Elven Valley', icon: '🌿', x: 4000, z: -3200, altitude: 180 },
   { name: 'Lantern River', icon: '🏮', x: 0, z: -3220, altitude: 96 },
+  { name: 'Dwarven Halls', icon: '⛰️', x: 8000, z: 5130, altitude: 105 },
+  { name: 'Frostfjord', icon: '❄️', x: 4000, z: 8820, altitude: 94 },
+  { name: 'Crater Lake', icon: '🏞️', x: -8000, z: 9190, altitude: 104 },
+  { name: 'Jade Bay', icon: '🏝️', x: 12000, z: 8910, altitude: 78 },
+  { name: 'Firefly Wood', icon: '🌳', x: 0, z: 8760, altitude: 73 },
+  { name: 'Redwood Creek', icon: '🌲', x: -12000, z: 790, altitude: 76 },
+  { name: 'Sky Pillars', icon: '⛰️', x: 20000, z: 870, altitude: 172 },
+  { name: 'Pearl Springs', icon: '♨️', x: 4000, z: 16740, altitude: 260 },
+  { name: 'Basalt Sound', icon: '🪨', x: 4000, z: -15170, altitude: 99 },
+  { name: 'Dragon Isle', icon: '🌴', x: -12000, z: 16760, altitude: 141 },
+  { name: 'Moon Dunes', icon: '🏖️', x: -28000, z: 760, altitude: 173 },
+  { name: 'Sunset Arches', icon: '🌄', x: 20000, z: -15180, altitude: 107 },
+  { name: 'Blue Glacier', icon: '🧊', x: -12000, z: -15190, altitude: 106 },
+  { name: 'Baobab Lane', icon: '🌳', x: 20000, z: 16770, altitude: 82 },
+  { name: 'Flamingo Lake', icon: '🦩', x: 4000, z: 32660, altitude: 68 },
 ] as const;
 
 export type Destination = typeof destinations[number];
