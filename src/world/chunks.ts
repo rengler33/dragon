@@ -4,7 +4,9 @@ import { boatAt } from './boats';
 import { villageAt } from './terrain';
 import { balloonGeometry, sceneryGeometry, millRotor, sailboatGeometry } from './scenery';
 import * as THREE from 'three';
-import { buildChunkData, buildChunkIndices, CHUNK_SIZE } from './chunkData';
+import { buildChunkData, buildChunkIndices, CHUNK_SIZE, type ChunkData } from './chunkData';
+import { terrainMaterial } from './terrainMaterial';
+import { useDetail, waterfallGeometry, waterfallMaterial } from './waterfalls';
 
 interface Chunk {
   cx: number;
@@ -15,6 +17,7 @@ interface Chunk {
   rotor: THREE.Mesh | null;
   boat: THREE.Mesh | null;
   balloons: THREE.Group | null;
+  falls: THREE.Mesh | null;
 }
 
 /** How many chunks out from the player are kept loaded. */
@@ -22,15 +25,18 @@ export const VIEW_RADIUS_CHUNKS = 7;
 export const VIEW_DISTANCE = (VIEW_RADIUS_CHUNKS - 0.5) * CHUNK_SIZE;
 
 /**
- * Keeps a disc of terrain chunks loaded around the player. Chunks are built a
- * few per frame, nearest first, and dropped once they fall well outside the disc.
+ * Keeps a disc of terrain chunks loaded around the player, nearest first, and
+ * drops them once they fall well outside the disc. In the browser the heavy
+ * part of each chunk is built by background workers and only finished here.
+ * Without workers (in tests) everything is built in place.
  */
 export class ChunkManager {
   readonly group = new THREE.Group();
   private readonly chunks = new Map<string, Chunk>();
   private readonly indices = new THREE.BufferAttribute(buildChunkIndices(), 1);
-  private readonly terrainMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });
+  private readonly terrainMaterial = terrainMaterial();
   private readonly treeMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });
+  private readonly waterMaterial = useDetail(waterfallMaterial());
   private pending: { cx: number; cz: number; d2: number }[] = [];
   private readonly envelopes=[0,1,2,3].map(balloonGeometry);
   private readonly balloons=new Map<THREE.Group,number>();
@@ -39,13 +45,42 @@ export class ChunkManager {
   private readonly rotorGeometry = millRotor();
   private readonly rotors = new Set<THREE.Mesh>();
   private centerKey = '';
+  private center = { cx: 0, cz: 0 };
+  private readonly idle: Worker[] = [];
+  /** Chunks a worker is building now. */
+  private readonly requested = new Set<string>();
+  /** Chunks a worker has built that still need their meshes made. */
+  private readonly ready: ChunkData[] = [];
+
+  constructor() {
+    if (typeof Worker === 'undefined') return;
+    for (let k = 0; k < 2; k++) {
+      const worker = new Worker(new URL('./chunkWorker.ts', import.meta.url), { type: 'module' });
+      worker.onmessage = (e: MessageEvent<ChunkData>) => {
+        this.requested.delete(`${e.data.cx},${e.data.cz}`);
+        this.ready.push(e.data);
+        this.idle.push(worker);
+      };
+      this.idle.push(worker);
+    }
+  }
 
   get loadedCount(): number {
     return this.chunks.size;
   }
 
   get pendingCount(): number {
-    return this.pending.length;
+    return this.pending.length + this.requested.size + this.ready.length;
+  }
+
+  /** Build everything within `radius` chunks of a point right now, so there is ground on the first frame. */
+  prime(px: number, pz: number, radius: number): void {
+    const ccx = Math.floor(px / CHUNK_SIZE), ccz = Math.floor(pz / CHUNK_SIZE);
+    for (let dz = -radius; dz <= radius; dz++) {
+      for (let dx = -radius; dx <= radius; dx++) {
+        if (dx * dx + dz * dz <= radius * radius && !this.chunks.has(`${ccx + dx},${ccz + dz}`)) this.load(ccx + dx, ccz + dz);
+      }
+    }
   }
 
   /**
@@ -62,18 +97,38 @@ export class ChunkManager {
     }
 
     const start = performance.now();
-    while (this.pending.length > 0) {
-      const next = this.pending.pop()!;
-      this.load(next.cx, next.cz);
+    const workers = this.idle.length + this.requested.size + this.ready.length > 0;
+    if (!workers || budgetMs === Infinity) {
+      while (this.pending.length > 0) {
+        const next = this.pending.pop()!;
+        if (!this.chunks.has(`${next.cx},${next.cz}`)) this.load(next.cx, next.cz);
+        if (performance.now() - start >= budgetMs) break;
+      }
+      return;
+    }
+    // Hand the nearest missing chunks to whichever workers are free.
+    while (this.idle.length > 0 && this.pending.length > 0) {
+      const next = this.pending.pop()!, id = `${next.cx},${next.cz}`;
+      if (this.chunks.has(id) || this.requested.has(id)) continue;
+      this.requested.add(id);
+      this.idle.pop()!.postMessage({ cx: next.cx, cz: next.cz });
+    }
+    // Make meshes for what has come back. A chunk the player has since left behind is dropped.
+    while (this.ready.length > 0) {
+      const data = this.ready.shift()!;
+      const dx = data.cx - this.center.cx, dz = data.cz - this.center.cz;
+      if (dx * dx + dz * dz > (VIEW_RADIUS_CHUNKS + 1.5) ** 2 || this.chunks.has(`${data.cx},${data.cz}`)) continue;
+      this.finish(data);
       if (performance.now() - start >= budgetMs) break;
     }
   }
 
   animate(time: number) {
+    this.waterMaterial.uniforms.time.value = time;
     for(const [group,seed] of this.balloons) {
       const wind=time*0.085+seed;
       group.children.forEach((balloon,i)=>{
-        const angle=i*Math.PI*2/3+0.18*Math.sin(wind);
+        const angle=i*Math.PI+0.18*Math.sin(wind);
         const phase=time*0.26+seed+i*2.4;
         balloon.position.set(51*Math.sin(angle)+42*Math.sin(wind),
           112+hash01(seed,i,501)*96+15*Math.sin(phase),
@@ -89,6 +144,7 @@ export class ChunkManager {
   }
 
   private retarget(ccx: number, ccz: number): void {
+    this.center = { cx: ccx, cz: ccz };
     const r = VIEW_RADIUS_CHUNKS;
     const keep = (r + 1.5) * (r + 1.5);
     for (const [key, chunk] of this.chunks) {
@@ -115,12 +171,17 @@ export class ChunkManager {
   }
 
   private load(cx: number, cz: number): void {
-    const data = buildChunkData(cx, cz);
+    this.finish(buildChunkData(cx, cz));
+  }
+
+  private finish(data: ChunkData): void {
+    const { cx, cz } = data;
 
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(data.positions, 3));
     geometry.setAttribute('normal', new THREE.BufferAttribute(data.normals, 3));
     geometry.setAttribute('color', new THREE.BufferAttribute(data.colors, 3));
+    geometry.setAttribute('surface', new THREE.BufferAttribute(data.surfaces, 2));
     geometry.setIndex(this.indices);
     const half = CHUNK_SIZE / 2;
     const midY = (data.minY + data.maxY) / 2;
@@ -178,7 +239,7 @@ export class ChunkManager {
     if(site?.kind==='balloons'){
       balloons=new THREE.Group();
       balloons.position.set(site.x,site.y,site.z);
-      for(let i=0;i<3;i++){
+      for(let i=0;i<(site.seed%3===0?1:2);i++){
         const balloon=new THREE.Mesh(this.envelopes[(site.seed+i)%4],this.treeMaterial);
         balloon.scale.setScalar(0.65+hash01(site.seed,i,525)*0.35);
         balloons.add(balloon);
@@ -186,7 +247,14 @@ export class ChunkManager {
       this.balloons.set(balloons,site.seed);
       this.group.add(balloons);
     }
-    this.chunks.set(`${cx},${cz}`, { cx, cz, terrain, trees, scenery, rotor, boat, balloons });
+    const water = waterfallGeometry(cx, cz);
+    const falls = water ? new THREE.Mesh(water, this.waterMaterial) : null;
+    if (falls) {
+      falls.position.copy(terrain.position);
+      falls.renderOrder = 2;
+      this.group.add(falls);
+    }
+    this.chunks.set(`${cx},${cz}`, { cx, cz, terrain, trees, scenery, rotor, boat, balloons, falls });
   }
 
   private unload(chunk: Chunk): void {
@@ -205,6 +273,10 @@ export class ChunkManager {
     if (chunk.rotor) {
       this.rotors.delete(chunk.rotor);
       this.group.remove(chunk.rotor);
+    }
+    if (chunk.falls) {
+      this.group.remove(chunk.falls);
+      chunk.falls.geometry.dispose();
     }
     if (chunk.scenery) {
       this.group.remove(chunk.scenery);

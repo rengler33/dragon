@@ -1,5 +1,5 @@
 import { WORLD_SEED } from './seed';
-import { fbm, simplex2, smoothstep } from './noise';
+import { simplex2, smoothstep, fbm } from './noise';
 
 export const CLOUD_BASE = 1420;
 export const SNOW_LINE = 445;
@@ -20,22 +20,20 @@ export function climateAt(x: number, z: number): number {
   return north-east + (1-north-east)*blend*wild;
 }
 
-export function climateHeight(x: number,z: number,ground: number): number {
-  const climate = climateAt(x,z);
+export function climateHeight(x: number,z: number,ground: number,climate=climateAt(x,z)): number {
   if (climate===0) return ground;
   if (climate<0) {
     // Wind shapes the sand into long ripples between red sandstone mesas.
     const wave = simplex2(x/580,z/235+0.18*simplex2(x/420,z/480,SEED+1),SEED+2);
     const rock = simplex2(x/1100,z/920,SEED+3);
-    const mesa = 105*smoothstep(0.27,0.72,rock);
+    // Mesas stand in two sheer steps above the sand.
+    const mesa = 58*smoothstep(0.3,0.4,rock)+56*smoothstep(0.52,0.6,rock);
     const dunes = 31+16*wave+6*wave*wave+mesa+0.19*ground;
     return ground + (dunes-ground)*-climate;
   }
-  // Round the narrowest crests so the assist can anticipate the summit.
-  const spine = fbm(x/3550,z/3550,2,SEED+4);
-  const ridge = 1.045-Math.sqrt(spine*spine + 0.045**2);
+  // A high, rolling base. The ranges in relief.ts stand on top of it.
   const spur = 1-Math.abs(simplex2(x/990,z/990,SEED+5));
-  const range = 338+395*ridge*ridge+89*spur+0.53*ground;
+  const range = 262+52*spur+0.5*ground;
   return ground + (range-ground)*climate;
 }
 

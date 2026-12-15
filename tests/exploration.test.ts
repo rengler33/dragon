@@ -10,7 +10,7 @@ import { shower } from '../src/world/weather';
 import { wonders } from '../src/world/wonders';
 import { createFlightState, stepFlight } from '../src/game/flight';
 
-it('adds at least two new stops per existing destination across 81 regions',()=>{
+it('keeps a variety of discoveries with breathing room across 81 regions',()=>{
   let existing=0,added=0,groves=0;
   const types=new Set<string>();
   for(let i=-4;i<=4;i++) for(let j=-4;j<=4;j++) {
@@ -29,9 +29,12 @@ it('adds at least two new stops per existing destination across 81 regions',()=>
       if(site) { added++; types.add(site.kind); }
     }
   }
-  expect(added).toBeGreaterThanOrEqual(existing*2);
-  expect(types.size).toBe(17);
-  expect(groves).toBeGreaterThan(12);
+  expect(added).toBeGreaterThan(100);
+  expect(added+existing).toBeLessThan(1000);
+  expect(types.size).toBe(20);
+  expect(types.has('dwelling') && types.has('waterfall')).toBe(true);
+  expect(groves).toBeGreaterThan(3);
+  expect(groves).toBeLessThan(13);
 });
 
 it('has a bridge over open water and connected treehouses near home',()=>{

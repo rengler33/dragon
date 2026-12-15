@@ -9,6 +9,7 @@ export interface Boat { x: number; z: number; heading: number; phase: number; pa
 
 function anchorage(cx: number,cz: number): Boat | null {
   const rand = (n: number) => hash01(cx,cz,WORLD_SEED+920+n);
+  if(rand(0)>0.14) return null;
   const x = (cx+0.34+0.32*rand(1))*MOORING;
   const z = (cz+0.34+0.32*rand(2))*MOORING;
   if (wildZone(x,z,50) || roadDistance(x,z)<75 || heightAt(x,z)>-3) return null;

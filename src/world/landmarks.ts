@@ -1,26 +1,55 @@
+import { districtAt, trackAt } from './districts';
 import { regionAt } from './regions';
 import { hash01 } from './noise';
 import { roadDistance } from './roads';
-import { castleAt, heightAt, isCapital, villageAt, WORLD_SEED } from './terrain';
+import { castleAt, heightAt, isCapital, land, villageAt, WORLD_SEED } from './terrain';
 import { craterDistance } from './volcanic';
 import { treeAt } from './wonders';
 
 const meadow = ['mushrooms','balloons','flowers','stones','crystals','pagoda'] as const;
 const ruins=['abbey','watchtower','aqueduct','gatehouse'] as const;
-const heights = {abbey:37,watchtower:49,aqueduct:29,gatehouse:35,colonnade:24,mushrooms:1.3,balloons:0,flowers:1.7,stones:15,crystals:66,pagoda:70,
-  camp:29,pyramid:60,snowfolk:46,basalt:64,vent:65,beacon:65};
+const heights = {arch:135,abbey:37,watchtower:49,aqueduct:29,gatehouse:35,colonnade:24,mushrooms:1.3,balloons:0,flowers:1.7,stones:15,crystals:23,pagoda:70,
+  camp:29,dwelling:0,waterfall:0,pyramid:60,snowfolk:46,basalt:64,vent:65,beacon:65};
 
 function choose(cx:number,cz:number) {
   const rand=(k:number)=>hash01(cx,cz,WORLD_SEED+8910+k);
   if(rand(0)>0.32) return null;
   const x=(cx+0.39+rand(1)*0.22)*256, z=(cz+0.39+rand(2)*0.22)*256;
-  if(Math.hypot(x,z-375)<290 || roadDistance(x,z)<85 || villageAt(x,z)) return null;
+  if(districtAt(x,z) || trackAt(x,z)<1.4 || Math.hypot(x,z-375)<290 || roadDistance(x,z)<85 || villageAt(x,z)) return null;
   const c=castleAt(x,z);
   if(c && Math.hypot(x-c.x,z-c.z)<(isCapital(c)?440:195)) return null;
   const tree=treeAt(x,z);
   if(tree && Math.hypot(x-tree.x,z-tree.z)<198) return null;
   const y=heightAt(x,z), zone=regionAt(x,z);
   if(zone==='glass' || y<3 || craterDistance(x,z)<220) return null;
+  // Monuments stand on open ground, not on a cliff face or a canyon wall.
+  // But a cliff is the place for a village that clings to it, so look for the
+  // steepest face close by.
+  let steep={x,z,y,low:y,high:y,cut:0},level=false;
+  for(let a=-1;a<=1;a++) for(let b=-1;b<=1;b++){
+    const u=x+a*36,v=z+b*36,h=heightAt(u,v),cut=land.cut;
+    let low=h,high=h;
+    for(let k=0;k<6;k++){
+      const ring=heightAt(u+44*Math.cos(k*Math.PI/3),v+44*Math.sin(k*Math.PI/3));
+      low=Math.min(low,ring);
+      high=Math.max(high,ring);
+    }
+    if(!a && !b) level=Math.max(high-h,h-low)<=24;
+    if(high-low>steep.high-steep.low) steep={x:u,z:v,y:h,low,high,cut};
+  }
+  const rise=steep.high-steep.low;
+  if(zone!=='volcano' && (y>205||steep.cut>35) && rise>24 && rand(15)<0.085){
+    const high=Math.max(...[-90,0,90].flatMap(d=>[-60,0,60].map(t=>heightAt(x+t,z+d))));
+    if(high-y<78 && high<850) return {kind:'arch' as const,x,y,z,top:high+157,seed:Math.floor(rand(5)*65536)};
+  }
+  // Most common on canyon walls and desert mesas, rarer on mountainsides.
+  if(zone!=='volcano' && steep.low>4 && steep.y<395 && rise>=64 && rise<=175
+      && regionAt(steep.x,steep.z)===zone && rand(9)<(steep.cut>20||zone==='desert'?0.5:0.2))
+    return {kind:'dwelling' as const,x:steep.x,y:steep.y,z:steep.z,top:steep.high+32,seed:Math.floor(rand(5)*65536)};
+  // Elsewhere a stream comes down the face. In dry country only canyon rivers are fed this way.
+  if(zone!=='volcano' && rise>=46 && steep.y<430 && (zone!=='desert'||steep.cut>20) && rand(10)<0.24)
+    return {kind:'waterfall' as const,x:steep.x,y:steep.y,z:steep.z,top:steep.y,seed:Math.floor(rand(5)*65536)};
+  if(!level) return null;
   let kind:keyof typeof heights=meadow[Math.floor(rand(3)*meadow.length)];
   if(zone==='volcano') kind=rand(4)<0.64?'vent':'basalt';
   else if(zone==='desert') {
@@ -33,7 +62,12 @@ function choose(cx:number,cz:number) {
   }
   else if(zone==='alpine') kind=rand(4)<0.54?'snowfolk':'crystals';
   else if(y<9) kind='beacon';
-  if(kind==='stones' && rand(6)>0.075) kind=ruins[Math.floor(rand(7)*ruins.length)];
+  if(kind==='stones' && rand(6)>0.045) kind=ruins[Math.floor(rand(7)*ruins.length)];
+  // Leave natural ground cover intact. Thin the conspicuous silhouettes,
+  // especially around the capital and in the air.
+  const ordinary=kind==='camp'||kind==='flowers'||kind==='mushrooms'||zone==='volcano';
+  const chance=kind==='balloons'||kind==='crystals'?0.16:0.44;
+  if(!ordinary && (Math.hypot(x,z)<1050 || rand(18)>chance)) return null;
   return {kind,x,y,z,top:y+heights[kind],seed:Math.floor(rand(5)*65536)};
 }
 

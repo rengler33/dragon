@@ -1,10 +1,11 @@
+import { districtAt, trackAt } from './districts';
 import { regionAt } from './regions';
 import { wonders, type Wonder } from './wonders';
 import { regionIndex } from './terrain';
 import { landmarkAt } from './landmarks';
 import { roadDistance, bridgeSpans } from './roads';
 import { CLOUD_BASE, climateAt } from './climate';
-import { caveAt, type Cave, TUNNEL } from './discoveries';
+import { caveAt, caveDepth, caveBend, type Cave, TUNNEL } from './discoveries';
 import * as THREE from 'three';
 import { heightAt, villageAt, cityHeight, isCapital, castleAt, WORLD_SEED } from './terrain';
 import { islandsAt, type Island } from './islands';
@@ -172,20 +173,62 @@ function island(b: Batch, rock: Island, x: number, z: number) {
     b.add(mast, 0x765047, tx, y + size, tz, 1, size * 2, 1);
     b.add(stone, seed % 3 === 0 ? 0xff91ac : k % 2 ? 0x238675 : 0x46ae65, tx, y + 2 * size, tz, size, size * 1.2, size);
   }
-  if (seed % 2 === 0) {
-    const length = r * (1.36 + 0.55 * rand(102));
-    b.add(cliff, 0x59cbe6, x, y - length / 2 + 3, z + r, 5, length, 2.5);
-    b.add(cube, 0xb2f6ff, x - 2, y - length / 2 + 3, z + r + 1.5, 2, length, 0.5);
-    for (let i = 0; i < 8; i++) {
-      const size = 1 + rand(110 + i) * 2;
-      b.add(crown, 0xbcebf8, x + rand(80 + i) * 14 - 7, y - length + rand(90 + i) * 13 - 5, z + r, size, size * 1.6, size);
-    }
-  }
 }
 
 // Closed annular cross sections. Every station has a real opening through
 // the mesh, so either mouth is visible from the opposite side.
+// The same centre line drives the mesh, crystals, and flight assistance.
+function windingCave(b:Batch,c:Cave,x:number,z:number){
+  const length=caveDepth(c),amber=c.style==='amber';
+  const rings=amber?18:48, sides=40;
+  const rand=(i:number)=>hash01(c.seed,i,912);
+  const inside:THREE.Vector3[][]=[],outside:THREE.Vector3[][]=[];
+  const panel=(a:THREE.Vector3,b1:THREE.Vector3,d:THREE.Vector3,e:THREE.Vector3,color:number,t:number)=>{
+    const tint=new THREE.Color(color).multiplyScalar(t);
+    for(const p of [a,b1,d,b1,e,d]){
+      b.positions.push(p.x,p.y,p.z);
+      b.colors.push(tint.r,tint.g,tint.b);
+    }
+  };
+  for(let i=0;i<=rings;i++){
+    const dz=length*(1-2*i/rings),cx=x+caveBend(c,dz);
+    const inner=[],outer=[];
+    for(let j=0;j<sides;j++){
+      const a=j*Math.PI*2/sides,u=Math.cos(a),v=Math.sin(a);
+      const r=74+rand(i*sides+j)*6+19*Math.exp(-Math.min(i,rings-i));
+      inner.push(new THREE.Vector3(cx+r*u,c.y+r*v,z+dz));
+      const f=0.86+rand(i*sides+j+5000)*0.19;
+      outer.push(new THREE.Vector3(cx+f*u*(amber?229:180),c.y+f*v*(amber?171:140),z+dz));
+    }
+    inside.push(inner);outside.push(outer);
+    if(i%2===0){
+      for(const side of [-1,1]){
+        const h=rand(7800+i+side)*53;
+        b.add(tooth,amber?0xa65c36:0x564a78,cx+side*104,c.y-115,z+dz,23,95+h,25);
+        b.add(stone,amber?0xc37742:0x447768,cx+side*62,c.y+118,z+dz,61,32,47);
+        for(let k=0;k<4;k++){
+          const a=rand(i*4+k+8200)*1.7-0.85;
+          b.add(crown,amber?(k%2?0xffce4b:0xff8131):(k%2?0x35ebee:0xbd9cff),
+            cx+side*73*Math.cos(a),c.y+73*Math.sin(a),z+dz-4*k,6,9,6);
+        }
+      }
+    }
+  }
+  for(let i=0;i<=rings;i++) for(let j=0;j<sides;j++){
+    const k=(j+1)%sides,t=0.73+rand(i*sides+j+3500)*0.5;
+    const a=inside[i],o=outside[i];
+    if(i<rings){
+      const n=inside[i+1],p=outside[i+1];
+      panel(a[j],a[k],n[j],n[k],amber?0x965133:0x48427c,t);
+      panel(o[j],p[j],o[k],p[k],amber?0xa96235:0x716687,t);
+    }
+    if(i===0) panel(a[j],o[j],a[k],o[k],amber?0xe3a25b:0x9b91ac,t);
+    if(i===rings) panel(a[j],a[k],o[j],o[k],amber?0xe3a25b:0x9b91ac,t);
+  }
+}
+
 function skyCave(b: Batch, c: Cave, x: number, z: number) {
+  if(c.style) return windingCave(b,c,x,z);
   const rand = (k: number) => hash01(k,c.seed,WORLD_SEED);
   const { bore, width, height, halfLength: depth } = TUNNEL;
   const stations = [
@@ -261,8 +304,6 @@ function skyCave(b: Batch, c: Cave, x: number, z: number) {
   }
   for (const side of [-1,1]) {
     const px = x + 151*side;
-    b.add(cliff,0x72dbee,px,c.y-11,z+151,9,181,4);
-    b.add(cliff,0xd5fdff,px+3,c.y-11,z+154,3,182,2);
     b.add(stone,0x5c9750,px,c.y+78,z+136,35,11,25);
   }
 }
@@ -352,8 +393,8 @@ function desertPlants(batch: Batch, x:number, z:number) {
     const rand=(n:number)=>hash01(x,z,WORLD_SEED+2400+i*11+n);
     const u=12+rand(0)*232,v=12+rand(1)*232;
     const wx=x+u, wz=z+v;
-    if(site?.kind==='camp' && Math.hypot(wx-site.x,wz-site.z)<66) continue;
-    if (regionAt(wx,wz)==='desert') {
+    if((site?.kind==='camp'||site?.kind==='dwelling') && Math.hypot(wx-site.x,wz-site.z)<66) continue;
+    if (!districtAt(wx,wz) && trackAt(wx,wz)>1.35 && regionAt(wx,wz)==='desert') {
       const y=heightAt(wx,wz);
       if (y<4 || roadDistance(wx,wz)<22 || villageAt(wx,wz)) continue;
       if (Math.abs(y-heightAt(wx+4,wz))>2 || Math.abs(y-heightAt(wx,wz+4))>2) continue;
@@ -455,13 +496,13 @@ function geode(b:Batch,x:number,z:number,site:NonNullable<ReturnType<typeof land
     const angle=i*2.39996+rand(0)*6.28;
     const dx=Math.sin(angle),dz=Math.cos(angle);
     const d=i===0?0:Math.sqrt(i/30);
-    const r=d*31;
+    const r=d*13;
     const y=heightAt(site.x+dx*r,site.z+dz*r);
-    const h=Math.min(site.top-y+4,(1-d*0.86)*(48+rand(10+i)*21));
-    if(h<6) continue;
-    const width=4+0.146*h;
-    const origin=new V(x+dx*r,y-5,z+dz*r);
-    const axis=new V(dx*(4+21*d),h,dz*(4+21*d));
+    const h=Math.min(site.top-y+1,(1-d*0.86)*(16+rand(10+i)*7));
+    if(h<2) continue;
+    const width=1.45+0.16*h;
+    const origin=new V(x+dx*r,y-1.8,z+dz*r);
+    const axis=new V(dx*(1.65+8.8*d),h,dz*(1.65+8.8*d));
     const tangent=new V(dz,0,-dx),radial=tangent.clone().cross(axis).normalize();
     const [root,body,tip]=palettes[Math.floor(rand(50+i)*palettes.length)].map(c=>new THREE.Color(c));
     const point=(j:number,t:number,w:number)=>{
@@ -488,7 +529,7 @@ function geode(b:Batch,x:number,z:number,site:NonNullable<ReturnType<typeof land
       vertex(shoulder[j],body); vertex(shoulder[next],bright);
       vertex(peak,tip.clone().multiplyScalar(2.4*shade));
     }
-    b.add(stone,alpine?0x778dc4:0x42336d,origin.x,y-1,origin.z,8,6,8,angle);
+    b.add(stone,alpine?0x778dc4:0x42336d,origin.x,y-0.4,origin.z,3.3,2.2,3.3,angle);
   }
 }
 
@@ -928,6 +969,103 @@ function desertCamp(b:Batch,x:number,z:number,site:NonNullable<ReturnType<typeof
 }
 
 /** Only the landmark of one chunk, so tests can measure it apart from other scenery. */
+// A village built into a cliff or canyon wall. Each house stands on the slope
+// with its door at ground level in front and its back buried in the rock.
+function cliffDwelling(b:Batch,x:number,z:number,site:NonNullable<ReturnType<typeof landmarkAt>>){
+  const rand=(k:number)=>hash01(site.seed,k,733);
+  const gx=heightAt(site.x+30,site.z)-heightAt(site.x-30,site.z);
+  const gz=heightAt(site.x,site.z+30)-heightAt(site.x,site.z-30);
+  const g=Math.hypot(gx,gz)||1;
+  // Unit vectors pointing downhill and along the cliff. Houses face downhill.
+  const dx=-gx/g,dz=-gz/g,ax=dz,az=-dx,yaw=Math.atan2(dx,dz);
+  const climate=climateAt(site.x,site.z);
+  // Adobe pueblos in dry country, whitewashed mountain houses elsewhere.
+  const pueblo=climate<-0.4, snowy=climate>0.3 && site.y>300;
+  const adobe=[0xd9b98a,0xc79a63,0xe2c79c,0xb9855a],wood=0x5a3a26,dark=0x2a1c16;
+  const roofs=snowy?[0xeef4fb,0xdfe9f5]:[0xa33b2e,0x8f3027,0x4a4f63,0xb5562f];
+  const flags=[0x2f6fd0,0xfff6e6,0xd43a2f,0x3d9a4a,0xf2c230];
+  const tops:number[][]=[];
+  // Place a part in the house's own frame: `side` metres along the cliff,
+  // `out` metres toward the open air, `up` metres above the floor.
+  const part=(shape:THREE.BufferGeometry,color:number,cx:number,cz:number,floor:number,
+      side:number,out:number,up:number,w:number,h:number,d:number,slope=0)=>
+    b.add(shape,color,cx+ax*side+dx*out-x,floor+up,cz+az*side+dz*out-z,w,h,d,yaw,slope);
+
+  for(let row=0;row<8;row++) for(let col=0;col<9;col++){
+    const k=row*9+col;
+    if(rand(k)<0.34) continue;
+    const across=(col-4)*11.5+(rand(100+k)-0.5)*5+(row%2)*5.5;
+    const up=(row-3.5)*12.5+(rand(200+k)-0.5)*4;
+    if(Math.hypot(across,up)>60) continue;
+    const cx=site.x+ax*across-dx*up,cz=site.z+az*across-dz*up;
+    const w=(pueblo?6:7)+rand(300+k)*4.5,d=6+rand(400+k)*2.6;
+    const front=heightAt(cx+dx*d/2,cz+dz*d/2),back=heightAt(cx-dx*d/2,cz-dz*d/2);
+    // Skip the river bank, level benches where nothing needs to cling, and overhangs.
+    if(front<4 || back-front<1.5 || back-front>d*4.5) continue;
+    const floor=front+0.3;
+    const tower=rand(500+k)<0.13;
+    if(pueblo){
+      const h=tower?9+rand(600+k)*4:4.2+rand(600+k)*2.6;
+      const color=adobe[Math.floor(rand(700+k)*adobe.length)];
+      if(tower){
+        part(mast,color,cx,cz,floor,0,0,h/2-1.5,2.7,h+3,2.7);
+        part(mast,0x8a6844,cx,cz,floor,0,0,h+0.2,3,0.6,3);
+        if(rand(800+k)<0.5) part(spire,0xc9a24a,cx,cz,floor,0,0,h+2.6,3.6,4.6,3.6);
+        for(let n=0;n<3;n++) part(cube,dark,cx,cz,floor,0,2.62,2.4+n*2.9,0.7,1.2,0.3);
+        tops.push([cx,floor+h+1,cz]);
+        continue;
+      }
+      part(cube,color,cx,cz,floor,0,0,h/2-1.5,w,h+3,d);
+      part(cube,0x8a6844,cx,cz,floor,0,0,h+0.15,w+0.5,0.5,d+0.5);
+      // Roof beams poke out through the front wall.
+      for(let n=0;n<4;n++) part(cube,wood,cx,cz,floor,(n-1.5)*w/4.4,d/2+0.35,h-0.75,0.34,0.34,1.1);
+      part(cube,dark,cx,cz,floor,(rand(900+k)-0.5)*w*0.5,d/2+0.06,1.1,1.3,2.2,0.2);
+      part(cube,dark,cx,cz,floor,w*0.32,d/2+0.06,h*0.55,0.8,0.8,0.2);
+      if(rand(1000+k)<0.5){
+        // A smaller room on the roof, reached by a ladder.
+        const h2=3.2+rand(1100+k);
+        part(cube,adobe[(k+1)%adobe.length],cx,cz,floor,w*0.14,-d*0.16,h+h2/2,w*0.62,h2,d*0.62);
+        part(cube,0x8a6844,cx,cz,floor,w*0.14,-d*0.16,h+h2+0.15,w*0.62+0.5,0.5,d*0.62+0.5);
+        part(cube,dark,cx,cz,floor,w*0.14,d*0.15,h+1.1,1.1,2,0.2);
+        part(cube,wood,cx,cz,floor,-w*0.3,d*0.24,h+h2/2,0.75,0.14,1.5,h2/1.5);
+        tops.push([cx,floor+h+h2,cz]);
+      } else tops.push([cx,floor+h,cz]);
+      // A ladder from the ground to the roof.
+      if(rand(1200+k)<0.6) part(cube,wood,cx,cz,floor,-w*0.36,d/2+1.1,h/2,0.75,0.14,2,-h/2);
+      continue;
+    }
+    const h=tower?13+rand(600+k)*5:6.5+rand(600+k)*5.5;
+    const side=tower?5.2:w,deep=tower?5.2:d;
+    part(cube,rand(700+k)<0.8?0xf1ead8:0xe3d2b4,cx,cz,floor,0,0,h/2-1.5,side,h+3,deep);
+    part(cube,0x8a2f2a,cx,cz,floor,0,0,h-1.1,side+0.3,1.3,deep+0.3);
+    const roof=roofs[Math.floor(rand(800+k)*roofs.length)],rise=tower?5.5:3.4;
+    part(pyramid,roof,cx,cz,floor,0,0,h+rise/2,side*0.94,rise,deep*0.94);
+    part(spire,0xf5c542,cx,cz,floor,0,0,h+rise+0.6,0.4,1.6,0.4);
+    // A row of windows on each floor, and sometimes a timber balcony.
+    for(let level=1.9;level<h-2.2;level+=3.3)
+      for(let n=-1;n<=1;n++) if(tower?n===0:true) part(cube,dark,cx,cz,floor,n*side*0.3,deep/2+0.06,level,0.9,1.5,0.2);
+    if(!tower && rand(900+k)<0.45){
+      part(cube,wood,cx,cz,floor,0,deep/2+0.8,h-3.9,side*0.86,0.3,1.6);
+      part(cube,wood,cx,cz,floor,0,deep/2+1.5,h-3.2,side*0.86,0.25,0.2);
+      for(const edge of [-1,1]) part(cube,wood,cx,cz,floor,edge*side*0.4,deep/2+0.8,h-5.1,0.3,2.4,0.3,-1.2);
+    }
+    tops.push([cx,floor+h+rise,cz]);
+  }
+
+  if(pueblo || tops.length<4) return;
+  // Strings of prayer flags sag between the rooftops.
+  for(let line=0;line<4;line++){
+    const from=tops[Math.floor(rand(2000+line)*tops.length)],to=tops[Math.floor(rand(2100+line)*tops.length)];
+    const span=Math.hypot(to[0]-from[0],to[2]-from[2]);
+    if(span<16 || span>75) continue;
+    const count=Math.floor(span/2.2),turn=Math.atan2(to[0]-from[0],to[2]-from[2])+Math.PI/2;
+    for(let n=1;n<count;n++){
+      const t=n/count,sag=span*0.16*4*t*(1-t);
+      b.add(cube,flags[n%5],from[0]+(to[0]-from[0])*t-x,from[1]+(to[1]-from[1])*t-sag-0.5,from[2]+(to[2]-from[2])*t-z,0.12,1,1.3,turn);
+    }
+  }
+}
+
 export function landmarkGeometry(cx:number,cz:number) {
   const batch=new Batch();
   landmark(batch,cx*CHUNK_SIZE,cz*CHUNK_SIZE);
@@ -939,7 +1077,25 @@ function landmark(b:Batch,x:number,z:number) {
   if(!site) return;
   const {kind,seed,y}=site,u=site.x-x,v=site.z-z;
   const rand=(k:number)=>hash01(seed,k,501);
+  if(kind==='arch'){
+    const dry=regionAt(site.x,site.z)==='desert';
+    const base=site.top-157;
+    for(let i=0;i<=30;i++){
+      const a=i*Math.PI/30;
+      const px=u+84*Math.cos(a),py=base+27+98*Math.sin(a);
+      const size=19+rand(i)*8;
+      b.add(stone,dry?0xb76238:0x79727a,px,py,v,size,26,25+rand(50+i)*9,a);
+      b.add(stone,dry?0xe49a63:0x9c9892,px,py+14,v-6,size*.85,14,19,a);
+    }
+    for(const sign of [-1,1]){
+      const px=u+sign*84,h=heightAt(site.x+sign*84,site.z);
+      b.add(cliff,dry?0xa35338:0x676471,px,(h+base)/2+5,v,24,base+59-h,31);
+      for(let k=0;k<10;k++) b.add(stone,dry?0xcd7c4f:0x918b83,px+sign*rand(k)*10,h+k*4,v+18*sign,23,17,25,k);
+    }
+    return;
+  }
   if(kind==='camp') return desertCamp(b,x,z,site);
+  if(kind==='dwelling') return cliffDwelling(b,x,z,site);
   if(['abbey','watchtower','gatehouse','aqueduct','colonnade'].includes(kind)){
     ruin(b,site,u,v);
     return;

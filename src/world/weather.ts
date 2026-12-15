@@ -1,3 +1,4 @@
+import { districtAt } from './districts';
 import { gardenAt } from './regions';
 import * as T from 'three';
 import { heatAt } from './volcanic';
@@ -78,8 +79,14 @@ export class Weather {
     this.zenith.copy(blue).lerp(dry,desert).lerp(overcast,alpine*0.84);
     this.horizon.lerp(mist,rain).lerp(sunset,heat).lerp(lilac,garden);
     this.zenith.lerp(rainCloud,rain).lerp(smoke,heat).lerp(indigo,garden);
+    const d=districtAt(x,z);
+    if(d){
+      const color=new T.Color(d.zone.sky);
+      this.horizon.lerp(color,d.weight);
+      this.zenith.lerp(color,d.weight*0.54);
+    }
     this.fog.color.copy(this.horizon);
-    this.fog.far = this.distance*(1-0.24*strength);
+    this.fog.far = this.distance*(1-0.24*strength)*(d?.zone.kind==='marsh'?1-d.weight*0.42:1);
     this.fog.near = this.fog.far*0.13;
     this.precipitation.visible = strength>0;
     if (!this.precipitation.visible) return;

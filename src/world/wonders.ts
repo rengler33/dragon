@@ -21,7 +21,7 @@ function populate(i: number,j: number): Wonder[] {
   const tx = home ? 660 : beyondCave ? -492 : x + (roll(0)<0.5 ? -1 : 1)*(555+roll(1)*122);
   const tz = home ? -333 : beyondCave ? -1920 : z-200-roll(2)*205;
   const floor = groundAt(tx,tz);
-  if ((home || beyondCave || roll(3)<0.88) && !wildZone(tx,tz,215) && floor>6 && floor<163 && regionAt(tx,tz)==='meadow' && roadDistance(tx,tz)>105) {
+  if ((home || roll(3)<0.35) && !wildZone(tx,tz,215) && floor>6 && floor<163 && regionAt(tx,tz)==='meadow' && roadDistance(tx,tz)>105) {
     result.push({kind:'tree',x:tx,y:floor,z:tz,variant:home ? 0 : beyondCave ? 1 : Math.floor(roll(4)*3)});
     // Place smaller sister trees along the outer edge of the region.
     const side=tx>x ? 1 : -1;
@@ -31,12 +31,12 @@ function populate(i: number,j: number): Wonder[] {
         result.push({kind:'tree',x:u,y,z:v,variant:(result.length+result[0].variant)%3,scale:size});
     }
   }
-  if (!wildZone(x,z,230) && (beyondCave || (!home && roll(5)<0.26))) {
+  if (!wildZone(x,z,230) && (beyondCave || (!home && roll(5)<0.074))) {
     // Keep both cloud banks airborne even when the arch spans a hillside.
     let high=groundAt(x,z);
     for(const side of [-1,1]) for(const offset of [105,160,215,260])
       high=Math.max(high,groundAt(x+side*offset,z));
-    result.push({kind:'rainbow',x,y:high+94,z,variant:0});
+    result.push({kind:'rainbow',x,y:high+220,z,variant:0});
   }
   if (Math.hypot(i,j)>2 && roll(6)<0.034 && groundAt(x,z)<50) {
     const floor = groundAt(x+72,z+921);

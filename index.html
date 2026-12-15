@@ -21,15 +21,25 @@
         user-select: none;
         -webkit-touch-callout: none;
       }
-      canvas {
+      #game {
         display: block;
         width: 100vw;
         height: 100vh;
         touch-action: none;
       }
+      #minimap {
+        position: fixed;
+        top: max(14px, env(safe-area-inset-top));
+        left: max(14px, env(safe-area-inset-left));
+        width: clamp(90px, 19.5vmin, 180px);
+        aspect-ratio: 1;
+        border-radius: 50%;
+        filter: drop-shadow(0 4px 8px #21416155);
+        pointer-events: none;
+      }
       #hud {
         position: fixed;
-        top: 8px;
+        bottom: 8px;
         left: 8px;
         padding: 6px 8px;
         font: 12px/1.4 ui-monospace, Menlo, monospace;

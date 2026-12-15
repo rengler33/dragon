@@ -1,10 +1,12 @@
+import { districtAt } from './districts';
+import { DENSITY, speciesAt, type Species } from './flora';
 import { outcropAt } from './outcrops';
 import { gardenAt } from './regions';
 import { heatAt, lavaAt } from './volcanic';
 import { climateAt, SNOW_LINE } from './climate';
 import { roadDistance } from './roads';
-import { clamp01, fbm, hash01, smoothstep } from './noise';
-import { isCapital, castleAt, canopyAt, forestAt, heightAt, WORLD_SEED } from './terrain';
+import { clamp01, fbm, hash01, simplex2, smoothstep } from './noise';
+import { isCapital, castleAt, canopyAt, forestAt, heightAt, land, type Land, WORLD_SEED } from './terrain';
 
 /**
  * Pure chunk generation: no three.js, no DOM, so it can be unit tested and
@@ -17,7 +19,7 @@ import { isCapital, castleAt, canopyAt, forestAt, heightAt, WORLD_SEED } from '.
  */
 
 export const CHUNK_SIZE = 256;
-export const CHUNK_SEGMENTS = 32;
+export const CHUNK_SEGMENTS = 64;
 export const CHUNK_VERTS = CHUNK_SEGMENTS + 1;
 const CELL = CHUNK_SIZE / CHUNK_SEGMENTS;
 
@@ -31,6 +33,8 @@ export interface ChunkData {
   positions: Float32Array;
   normals: Float32Array;
   colors: Float32Array;
+  /** Two numbers per vertex for the terrain shader: rock strata and granite speckle, each 0 to 1. */
+  surfaces: Float32Array;
   minY: number;
   maxY: number;
   treePositions: Float32Array;
@@ -39,7 +43,7 @@ export interface ChunkData {
   treeCount: number;
 }
 
-type RGB = readonly [number, number, number];
+export type RGB = readonly [number, number, number];
 
 /** sRGB hex to linear RGB. Colour only, so Math.pow is fine here. */
 function rgb(hex: number): RGB {
@@ -68,43 +72,153 @@ const SNOW = rgb(0xf7fbff);
 const TRUNK = rgb(0x7a5230);
 const MAPLE = rgb(0xd85a39);
 const GOLD = rgb(0xffbe47);
-const LEAF_A = rgb(0x176e62);
-const LEAF_B = rgb(0x5fb04a);
+const BLACK: RGB = [0, 0, 0];
+const WHITE: RGB = [1, 1, 1];
+const BARK_DARK = rgb(0x5c4031);
+const BARK_RED = rgb(0x9a5a3a);
+const BARK_GREY = rgb(0x8c887c);
+const BARK_WHITE = rgb(0xe9e5d8);
+const REDWOOD = rgb(0xa04e2c);
+const BAOBAB = rgb(0xa58a78);
+const PALM_TRUNK = rgb(0xa88a62);
+const COCONUT = rgb(0x6b4a2a);
+const SPRUCE_A = rgb(0x17574c);
+const SPRUCE_B = rgb(0x2f7a52);
+const LARCH_A = rgb(0xd9a531);
+const LARCH_B = rgb(0xe9c755);
+const PINE_A = rgb(0x24603a);
+const PINE_B = rgb(0x3f8045);
+const UMBRELLA = rgb(0x4c8f3f);
+const BIRCH_A = rgb(0x8fbf45);
+const BIRCH_B = rgb(0xc4d455);
+const OAK_A = rgb(0x2f7d38);
+const OAK_B = rgb(0x5c9c3c);
+const BEECH_A = rgb(0x5aa648);
+const BEECH_B = rgb(0x86bf55);
+const MAPLE_GREEN = rgb(0x4f9a3f);
+const RUSSET = rgb(0xb5622b);
+const COPPER = rgb(0xc9772f);
+const WILLOW_A = rgb(0x86bd5f);
+const WILLOW_B = rgb(0xb1d477);
+const CYPRESS_A = rgb(0x1d4b36);
+const CYPRESS_B = rgb(0x2f6645);
+const OLIVE_A = rgb(0x7f9a80);
+const OLIVE_B = rgb(0xa3b596);
+const ACACIA_A = rgb(0x7d9638);
+const ACACIA_B = rgb(0xa2ad4a);
+const PALM_A = rgb(0x3f9648);
+const PALM_B = rgb(0x6db651);
+const JUNGLE_A = rgb(0x165f31);
+const JUNGLE_B = rgb(0x2f8a3f);
+const KAPOK = rgb(0x58a548);
+const STRAW = rgb(0xc6c268);
+const LIMESTONE_A = rgb(0x9c917e);
+const LIMESTONE_B = rgb(0xcbbfa3);
+const SCREE = rgb(0xb9ad95);
+const HEATH = rgb(0x8f9c58);
+const CRAG_A = rgb(0x7d7e87);
+const CRAG_B = rgb(0xa5a29b);
+const GRANITE_A = rgb(0xa5a39d);
+const GRANITE_B = rgb(0xd8d5cc);
+const GRANITE_DARK = rgb(0x66656b);
 
-function terrainColor(wx: number, wz: number, h: number, ny: number): RGB {
+const FLAT: Land = { cut: 0, peaks: 0, granite: 0, dome: 0, plateau: 0 };
+
+/**
+ * How the shader should texture the point most recently passed to terrainColor:
+ * strata draws rock layers that follow height, speckle draws granite grain and
+ * stains. Both are 0 on grass, sand and snow.
+ */
+export const surface = { strata: 0, speckle: 0 };
+
+/**
+ * @param shape what formed the land here: pass the `land` record from terrain.ts,
+ *   read straight after heightAt for the same point.
+ */
+export function terrainColor(wx: number, wz: number, h: number, ny: number, shape: Land = FLAT): RGB {
   const tint = clamp01(fbm(wx / 300, wz / 300, 2, WORLD_SEED + 404) * 0.5 + 0.5);
   let c = mix(GRASS_LIGHT, GRASS_DARK, tint);
+  // Drifts of dry, straw-coloured grass break up the green.
+  const dry = smoothstep(0.08, 0.5, fbm(wx / 1100, wz / 1100, 2, WORLD_SEED + 405));
+  c = mix(c, STRAW, 0.5 * dry * (1 - 0.6 * tint));
   const site = castleAt(wx, wz);
   if (site) {
     const distance = Math.hypot(wx - site.x, wz - site.z);
     c = isCapital(site) ? mix(c, PAVING, smoothstep(348, 336, distance)) : mix(c, GRASS_DARK, smoothstep(69, 42, distance));
   }
   c = mix(SAND, c, smoothstep(1.5, 4, h));
-  c = mix(c, ROCK, 1 - smoothstep(0.6, 0.8, ny));
+  const steep = 1 - smoothstep(0.6, 0.8, ny);
+  c = mix(c, mix(ROCK, LIMESTONE_A, smoothstep(0, 40, shape.plateau)), steep);
+  let strata = steep, speckle = 0;
+
+  // River valleys and canyons: walls of layered stone, benches of pale scree.
+  const canyon = smoothstep(3, 16, shape.cut) * smoothstep(2.5, 7, h);
+  if (canyon > 0) {
+    const bench = smoothstep(0.82, 0.95, ny);
+    const wall = mix(LIMESTONE_A, LIMESTONE_B, 0.5 + 0.5 * Math.cos(h * 0.137 + 3 * tint));
+    c = mix(c, mix(mix(wall, SCREE, 0.7 * bench), c, 0.3 * bench), canyon);
+    strata = Math.max(strata, canyon * (1 - 0.6 * bench));
+  }
+
   const climate = climateAt(wx,wz);
   if (climate<0) {
     const sand = mix(DUNE,OCHRE,clamp01(tint*0.64 + (1-ny)*2.1));
     const bluff = mix(SANDSTONE,OCHRE,0.22+0.19*Math.cos(h*0.52));
-    const desert = mix(sand,bluff,Math.max(smoothstep(0.96,0.82,ny),smoothstep(108,155,h)));
+    const desert = mix(sand,bluff,Math.max(smoothstep(0.96,0.82,ny),smoothstep(108,155,h),canyon));
     c = mix(c,desert,smoothstep(0,0.82,-climate));
   }
   const alpine = smoothstep(0.05,0.49,climate);
   const scree = mix(TUNDRA,SLATE,Math.max(smoothstep(225,415,h),smoothstep(0.97,0.83,ny)));
   c = mix(c,scree,alpine);
-  const snowLine = 215 + alpine*(SNOW_LINE-215+(tint-0.5)*102);
-  const coverage = smoothstep(snowLine-32,snowLine+46,h)*smoothstep(0.58,0.87,ny);
+
+  // Ranges outside the alpine zones: heath on the shoulders, bare crags above.
+  const high = smoothstep(90, 300, shape.peaks) * (1 - alpine);
+  if (high > 0) {
+    const crag = 1 - smoothstep(0.74, 0.92, ny);
+    c = mix(c, mix(HEATH, CRAG_A, crag), high * Math.max(crag, 0.62 * smoothstep(-0.6, -0.2, climate)));
+    c = mix(c, CRAG_B, high * crag * tint * 0.6);
+    speckle = high * crag * 0.6;
+    strata = Math.max(strata * (1 - 0.5 * high), 0.4 * high * crag);
+  }
+
+  // Granite country: pale domes and slabs, stained dark where water runs down.
+  if (shape.granite > 0) {
+    const slab = smoothstep(0.05, 0.4, simplex2(wx / 210, wz / 210, WORLD_SEED + 406));
+    const bare = shape.granite * Math.max(smoothstep(2, 16, shape.dome), steep, slab * smoothstep(5, 9, h));
+    const stone = mix(mix(GRANITE_A, GRANITE_B, tint), GRANITE_DARK, 0.3 * (1 - smoothstep(0.55, 0.85, ny)));
+    c = mix(c, stone, bare);
+    speckle = Math.max(speckle, bare);
+    strata *= 1 - bare;
+  }
+
+  const snowLine = 400 + alpine*(SNOW_LINE-400+(tint-0.5)*102);
+  const coverage = smoothstep(snowLine-32,snowLine+46,h)*smoothstep(0.58,0.87,ny)*smoothstep(-0.42,0,climate);
   const snow = mix(ICE,SNOW,clamp01((ny-0.59)*2.3 + tint*0.28));
-  c = mix(c,snow,coverage*smoothstep(-0.42,0,climate));
+  c = mix(c,snow,coverage);
   c = mix(c, SEABED, smoothstep(0, -10, h));
+  let soft = Math.max(coverage, smoothstep(0, -6, h));
   const heat=heatAt(wx,wz);
   if (heat>0) {
     const basalt=mix([0.018,0.009,0.028],[0.19,0.07,0.082],tint*ny);
     const lava=lavaAt(wx,wz);
     c=mix(c,mix(basalt,[3.6,0.035+0.54*lava**5,0.006],lava),heat);
+    soft = Math.max(soft, heat * lava);
+  }
+  const district=districtAt(wx,wz);
+  if(district){
+    const {zone,weight}=district;
+    c=mix(c,mix(zone.ground,[0.05,0.04,0.08],tint*0.35),weight);
+    soft=Math.max(soft,weight);
   }
   const garden=gardenAt(wx,wz);
-  if(garden>0) c=mix(c,mix([0.025,0.32,0.36],[0.46,0.18,0.59],tint),garden);
-  return mix(c, ROAD, smoothstep(13,5,roadDistance(wx,wz)));
+  if(garden>0) {
+    c=mix(c,mix([0.025,0.32,0.36],[0.46,0.18,0.59],tint),garden);
+    soft = Math.max(soft, garden);
+  }
+  const road = smoothstep(13,5,roadDistance(wx,wz));
+  surface.strata = strata * (1 - soft) * (1 - road);
+  surface.speckle = speckle * (1 - soft) * (1 - road);
+  return mix(c, ROAD, road);
 }
 
 export function buildChunkData(cx: number, cz: number): ChunkData {
@@ -114,16 +228,25 @@ export function buildChunkData(cx: number, cz: number): ChunkData {
   // Heights with a one-cell border, so normals match across chunk seams.
   const W = CHUNK_VERTS + 2;
   const heights = new Float64Array(W * W);
+  const shapes = new Float32Array(W * W * 5);
   for (let j = 0; j < W; j++) {
     for (let i = 0; i < W; i++) {
-      heights[j * W + i] = heightAt(originX + (i - 1) * CELL, originZ + (j - 1) * CELL);
+      const k = j * W + i;
+      heights[k] = heightAt(originX + (i - 1) * CELL, originZ + (j - 1) * CELL);
+      shapes[k * 5] = land.cut;
+      shapes[k * 5 + 1] = land.peaks;
+      shapes[k * 5 + 2] = land.granite;
+      shapes[k * 5 + 3] = land.dome;
+      shapes[k * 5 + 4] = land.plateau;
     }
   }
+  const shape: Land = { cut: 0, peaks: 0, granite: 0, dome: 0, plateau: 0 };
 
   const count = CHUNK_VERTS * CHUNK_VERTS;
   const positions = new Float32Array(count * 3);
   const normals = new Float32Array(count * 3);
   const colors = new Float32Array(count * 3);
+  const surfaces = new Float32Array(count * 2);
   let minY = Infinity;
   let maxY = -Infinity;
 
@@ -146,17 +269,24 @@ export function buildChunkData(cx: number, cz: number): ChunkData {
       normals[o] = nx;
       normals[o + 1] = ny;
       normals[o + 2] = nz;
-      const c = terrainColor(originX + i * CELL, originZ + j * CELL, h, ny);
+      shape.cut = shapes[hi * 5];
+      shape.peaks = shapes[hi * 5 + 1];
+      shape.granite = shapes[hi * 5 + 2];
+      shape.dome = shapes[hi * 5 + 3];
+      shape.plateau = shapes[hi * 5 + 4];
+      const c = terrainColor(originX + i * CELL, originZ + j * CELL, h, ny, shape);
       colors[o] = c[0];
       colors[o + 1] = c[1];
       colors[o + 2] = c[2];
+      surfaces[o / 3 * 2] = surface.strata;
+      surfaces[o / 3 * 2 + 1] = surface.speckle;
       if (h < minY) minY = h;
       if (h > maxY) maxY = h;
     }
   }
 
   const trees = buildTrees(cx, cz);
-  return { cx, cz, positions, normals, colors, minY, maxY, ...trees };
+  return { cx, cz, positions, normals, colors, surfaces, minY, maxY, ...trees };
 }
 
 /** Index buffer shared by every terrain chunk. */
@@ -215,23 +345,167 @@ class TriBuffer {
     }
   }
 
-  /** Open cone (or frustum when topRadius > 0) around the Y axis. */
-  cone(x: number, y0: number, z: number, radius: number, y1: number, topRadius: number, color: RGB): void {
+  /**
+   * Open cone (or frustum when topRadius > 0) around the Y axis.
+   * leanX and leanZ shift the top sideways, for a leaning trunk.
+   */
+  cone(x: number, y0: number, z: number, radius: number, y1: number, topRadius: number, color: RGB, leanX = 0, leanZ = 0): void {
+    const tx = x + leanX, tz = z + leanZ;
     for (let k = 0; k < 6; k++) {
       const k2 = (k + 1) % 6;
       const ax = x + HEX_X[k] * radius, az = z + HEX_Z[k] * radius;
       const bx = x + HEX_X[k2] * radius, bz = z + HEX_Z[k2] * radius;
       if (topRadius <= 0) {
-        this.tri(ax, y0, az, x, y1, z, bx, y0, bz, color);
+        this.tri(ax, y0, az, tx, y1, tz, bx, y0, bz, color);
       } else {
-        const cx = x + HEX_X[k] * topRadius, cz = z + HEX_Z[k] * topRadius;
-        const dx = x + HEX_X[k2] * topRadius, dz = z + HEX_Z[k2] * topRadius;
+        const cx = tx + HEX_X[k] * topRadius, cz = tz + HEX_Z[k] * topRadius;
+        const dx = tx + HEX_X[k2] * topRadius, dz = tz + HEX_Z[k2] * topRadius;
         this.tri(ax, y0, az, cx, y1, cz, bx, y0, bz, color);
         this.tri(bx, y0, bz, cx, y1, cz, dx, y1, dz, color);
       }
     }
   }
 }
+
+type Tint = (a: RGB, b: RGB) => RGB;
+
+/**
+ * One tree of each species, built from six-sided cones and frustums.
+ * `s` scales the tree; no shape is taller than 11.5 * s, which is what
+ * canopyAt promises the flight floor.
+ */
+const SHAPES: Record<Species, (b: TriBuffer, x: number, y: number, z: number, s: number, blend: Tint, autumn: boolean, snowy: boolean) => void> = {
+  spruce(b, x, y, z, s, blend, _autumn, snowy) {
+    const leaf = blend(SPRUCE_A, SPRUCE_B);
+    b.cone(x, y, z, 0.5 * s, y + 2.6 * s, 0.25 * s, BARK_DARK);
+    b.cone(x, y + 1.7 * s, z, 3.1 * s, y + 6 * s, 0, leaf);
+    b.cone(x, y + 4.5 * s, z, 2.35 * s, y + 9 * s, 0, leaf);
+    b.cone(x, y + 7.3 * s, z, 1.55 * s, y + 11.5 * s, 0, snowy ? SNOW : leaf);
+  },
+  larch(b, x, y, z, s, blend) {
+    const leaf = blend(LARCH_A, LARCH_B);
+    b.cone(x, y, z, 0.45 * s, y + 3 * s, 0.25 * s, BARK_DARK);
+    b.cone(x, y + 2.2 * s, z, 2.7 * s, y + 7.2 * s, 0, leaf);
+    b.cone(x, y + 5.6 * s, z, 1.9 * s, y + 11.2 * s, 0, leaf);
+  },
+  pine(b, x, y, z, s, blend) {
+    const leaf = blend(PINE_A, PINE_B);
+    b.cone(x, y, z, 0.55 * s, y + 7 * s, 0.33 * s, BARK_RED);
+    b.cone(x, y + 6.1 * s, z, 1.3 * s, y + 7.8 * s, 3.3 * s, leaf);
+    b.cone(x, y + 7.8 * s, z, 3.3 * s, y + 9.5 * s, 2.4 * s, leaf);
+    b.cone(x, y + 9.5 * s, z, 2.4 * s, y + 11.3 * s, 0, leaf);
+  },
+  birch(b, x, y, z, s, blend, autumn) {
+    const leaf = autumn ? blend(GOLD, BIRCH_B) : blend(BIRCH_A, BIRCH_B);
+    b.cone(x, y, z, 0.3 * s, y + 5.4 * s, 0.2 * s, BARK_WHITE);
+    b.cone(x, y + 3 * s, z, 0.8 * s, y + 5.6 * s, 2.15 * s, leaf);
+    b.cone(x, y + 5.6 * s, z, 2.15 * s, y + 8.4 * s, 1.7 * s, leaf);
+    b.cone(x, y + 8.4 * s, z, 1.7 * s, y + 11 * s, 0, leaf);
+  },
+  oak(b, x, y, z, s, blend, autumn) {
+    const leaf = autumn ? blend(RUSSET, GOLD) : blend(OAK_A, OAK_B);
+    b.cone(x, y, z, 0.8 * s, y + 3 * s, 0.55 * s, TRUNK);
+    b.cone(x, y + 2.1 * s, z, 1.5 * s, y + 4.6 * s, 4.5 * s, leaf);
+    b.cone(x, y + 4.6 * s, z, 4.5 * s, y + 7.2 * s, 3.8 * s, leaf);
+    b.cone(x, y + 7.2 * s, z, 3.8 * s, y + 9.6 * s, 0, leaf);
+  },
+  beech(b, x, y, z, s, blend, autumn) {
+    const leaf = autumn ? blend(GOLD, COPPER) : blend(BEECH_A, BEECH_B);
+    b.cone(x, y, z, 0.6 * s, y + 3.4 * s, 0.42 * s, BARK_GREY);
+    b.cone(x, y + 2.4 * s, z, 1.2 * s, y + 5 * s, 3.4 * s, leaf);
+    b.cone(x, y + 5 * s, z, 3.4 * s, y + 8.3 * s, 3 * s, leaf);
+    b.cone(x, y + 8.3 * s, z, 3 * s, y + 11 * s, 0, leaf);
+  },
+  maple(b, x, y, z, s, blend, autumn) {
+    const leaf = autumn ? blend(MAPLE, GOLD) : blend(MAPLE_GREEN, OAK_B);
+    b.cone(x, y, z, 0.55 * s, y + 3 * s, 0.4 * s, TRUNK);
+    b.cone(x, y + 2 * s, z, s, y + 4 * s, 3.8 * s, leaf);
+    b.cone(x, y + 4 * s, z, 3.8 * s, y + 8 * s, 3 * s, leaf);
+    b.cone(x, y + 8 * s, z, 3 * s, y + 10 * s, 0, leaf);
+  },
+  willow(b, x, y, z, s, blend) {
+    const leaf = blend(WILLOW_A, WILLOW_B);
+    b.cone(x, y, z, 0.7 * s, y + 3.4 * s, 0.5 * s, TRUNK);
+    // A curtain of hanging branches under a low dome.
+    b.cone(x, y + 1.5 * s, z, 3.9 * s, y + 5.4 * s, 3.5 * s, leaf);
+    b.cone(x, y + 5.4 * s, z, 3.5 * s, y + 7.6 * s, 0, leaf);
+  },
+  cypress(b, x, y, z, s, blend) {
+    const leaf = blend(CYPRESS_A, CYPRESS_B);
+    b.cone(x, y, z, 0.35 * s, y + 1.2 * s, 0.3 * s, BARK_DARK);
+    b.cone(x, y + 0.8 * s, z, 0.85 * s, y + 3.6 * s, 1.25 * s, leaf);
+    b.cone(x, y + 3.6 * s, z, 1.25 * s, y + 8.4 * s, 0.95 * s, leaf);
+    b.cone(x, y + 8.4 * s, z, 0.95 * s, y + 11.5 * s, 0, leaf);
+  },
+  umbrella(b, x, y, z, s, blend) {
+    const leaf = blend(PINE_B, UMBRELLA);
+    b.cone(x, y, z, 0.5 * s, y + 7.8 * s, 0.34 * s, BARK_RED);
+    b.cone(x, y + 7.1 * s, z, 1.1 * s, y + 8.3 * s, 4.7 * s, leaf);
+    b.cone(x, y + 8.3 * s, z, 4.7 * s, y + 9.3 * s, 3.7 * s, leaf);
+    b.cone(x, y + 9.3 * s, z, 3.7 * s, y + 10.2 * s, 0, leaf);
+  },
+  olive(b, x, y, z, s, blend) {
+    const leaf = blend(OLIVE_A, OLIVE_B);
+    b.cone(x, y, z, 0.7 * s, y + 2 * s, 0.45 * s, BARK_GREY);
+    b.cone(x, y + 1.5 * s, z, 1 * s, y + 3.1 * s, 2.7 * s, leaf);
+    b.cone(x, y + 3.1 * s, z, 2.7 * s, y + 4.8 * s, 2.2 * s, leaf);
+    b.cone(x, y + 4.8 * s, z, 2.2 * s, y + 6.2 * s, 0, leaf);
+  },
+  acacia(b, x, y, z, s, blend) {
+    const leaf = blend(ACACIA_A, ACACIA_B);
+    b.cone(x, y, z, 0.45 * s, y + 6.2 * s, 0.3 * s, BARK_GREY);
+    // The flat, wide crown of the African thorn tree.
+    b.cone(x, y + 5.5 * s, z, 0.9 * s, y + 6.7 * s, 5.4 * s, leaf);
+    b.cone(x, y + 6.7 * s, z, 5.4 * s, y + 7.3 * s, 4.7 * s, leaf);
+    b.cone(x, y + 7.3 * s, z, 4.7 * s, y + 8 * s, 0, leaf);
+  },
+  baobab(b, x, y, z, s, blend) {
+    const leaf = blend(ACACIA_B, OAK_B);
+    b.cone(x, y, z, 2 * s, y + 5.8 * s, 1.5 * s, BAOBAB);
+    b.cone(x, y + 5.8 * s, z, 1.5 * s, y + 6.5 * s, 0.5 * s, BAOBAB);
+    b.cone(x, y + 5.9 * s, z, 1.2 * s, y + 6.9 * s, 3.5 * s, leaf);
+    b.cone(x, y + 6.9 * s, z, 3.5 * s, y + 8.3 * s, 0, leaf);
+  },
+  palm(b, x, y, z, s, blend) {
+    const leaf = blend(PALM_A, PALM_B);
+    // The trunk leans one way and then curves back up.
+    const lean = HEX_X[Math.floor(blend(BLACK, WHITE)[0] * 5.99)] * s, lz = HEX_Z[Math.floor(blend(BLACK, WHITE)[0] * 5.99)] * s;
+    b.cone(x, y, z, 0.42 * s, y + 4.6 * s, 0.32 * s, PALM_TRUNK, lean, lz);
+    b.cone(x + lean, y + 4.6 * s, z + lz, 0.32 * s, y + 9 * s, 0.24 * s, PALM_TRUNK, lean * 0.45, lz * 0.45);
+    const tx = x + lean * 1.45, tz = z + lz * 1.45, ty = y + 9 * s;
+    for (let k = 0; k < 6; k++) {
+      // Each frond arches out and droops, and is drawn on both faces.
+      const k2 = (k + 1) % 6;
+      const ax = tx + (HEX_X[k] * 0.72 + HEX_X[k2] * 0.28) * 3.9 * s, az = tz + (HEX_Z[k] * 0.72 + HEX_Z[k2] * 0.28) * 3.9 * s;
+      const bx = tx + (HEX_X[k] * 0.28 + HEX_X[k2] * 0.72) * 3.9 * s, bz = tz + (HEX_Z[k] * 0.28 + HEX_Z[k2] * 0.72) * 3.9 * s;
+      b.tri(tx, ty + 0.9 * s, tz, ax, ty - 1.5 * s, az, bx, ty - 1.5 * s, bz, leaf);
+      b.tri(tx, ty + 0.9 * s, tz, bx, ty - 1.5 * s, bz, ax, ty - 1.5 * s, az, leaf);
+    }
+    b.cone(tx, ty - 0.5 * s, tz, 0.6 * s, ty + 0.3 * s, 0, COCONUT);
+  },
+  jungle(b, x, y, z, s, blend) {
+    const leaf = blend(JUNGLE_A, JUNGLE_B);
+    b.cone(x, y, z, 0.65 * s, y + 4.6 * s, 0.45 * s, BARK_DARK);
+    b.cone(x, y + 3.6 * s, z, 1.5 * s, y + 5.8 * s, 4.3 * s, leaf);
+    b.cone(x, y + 5.8 * s, z, 4.3 * s, y + 8.9 * s, 3.6 * s, leaf);
+    b.cone(x, y + 8.9 * s, z, 3.6 * s, y + 11.2 * s, 0, leaf);
+  },
+  kapok(b, x, y, z, s, blend) {
+    const leaf = blend(JUNGLE_B, KAPOK);
+    // Buttress roots, then a bare grey trunk standing clear of the canopy.
+    b.cone(x, y, z, 1.7 * s, y + 2.2 * s, 0.6 * s, BARK_GREY);
+    b.cone(x, y + 2.2 * s, z, 0.6 * s, y + 8.4 * s, 0.45 * s, BARK_GREY);
+    b.cone(x, y + 7.9 * s, z, 1.3 * s, y + 9.2 * s, 5.2 * s, leaf);
+    b.cone(x, y + 9.2 * s, z, 5.2 * s, y + 10.3 * s, 4.2 * s, leaf);
+    b.cone(x, y + 10.3 * s, z, 4.2 * s, y + 11.5 * s, 0, leaf);
+  },
+  sequoia(b, x, y, z, s, blend, _autumn, snowy) {
+    const leaf = blend(SPRUCE_B, PINE_A);
+    b.cone(x, y, z, 1.35 * s, y + 6.4 * s, 0.75 * s, REDWOOD);
+    b.cone(x, y + 4.6 * s, z, 2.7 * s, y + 8.6 * s, 0.8 * s, leaf);
+    b.cone(x, y + 7.2 * s, z, 2.1 * s, y + 11.5 * s, 0, snowy ? SNOW : leaf);
+  },
+};
 
 function buildTrees(cx: number, cz: number) {
   const buf = new TriBuffer();
@@ -247,34 +521,40 @@ function buildTrees(cx: number, cz: number) {
       const wz = (gz + 0.15 + 0.7 * hash01(gx, gz, WORLD_SEED + 2)) * TREE_CELL;
 
       const forest = forestAt(wx, wz);
-      if (hash01(gx, gz, WORLD_SEED + 3) >= forest * 0.72) continue;
+      const keep = hash01(gx, gz, WORLD_SEED + 3);
+      if (keep >= forest * 0.72) continue;
       if (wx * wx + wz * wz < 90 * 90) continue; // keep the start meadow open
 
       if(outcropAt(wx,wz)?.rocks.some(r=>(r.x-wx)**2+(r.z-wz)**2<(r.w+1)**2)) continue;
       const h = heightAt(wx, wz);
-      const alpine = climateAt(wx,wz)>0.22;
-      if (h < 3 || h > (alpine ? 422 : 125)) continue;
+      if (h < 3) continue;
+      const { granite, dome, peaks } = land;
+      const climate = climateAt(wx, wz);
+      // Bare rock carries no forest: granite domes, and crags outside the alpine zones.
+      if (dome > 5 || (climate < 0.22 && peaks > 240)) continue;
       const dx = heightAt(wx + 2, wz) - heightAt(wx - 2, wz);
       const dz = heightAt(wx, wz + 2) - heightAt(wx, wz - 2);
       if (dx * dx + dz * dz > 2.2 * 2.2) continue; // too steep
 
-      const s = Math.min(canopyAt(wx, wz, h) / 11.5, 1.1 + 0.9 * hash01(gx, gz, WORLD_SEED + 4));
-      if (s < 0.65) continue;
+      const roll = hash01(gx, gz, WORLD_SEED + 6);
       const tint = hash01(gx, gz, WORLD_SEED + 5);
-      const grove = alpine ? 0 : fbm(wx / 540, wz / 540, 2, WORLD_SEED + 506);
-      const leaf = grove > 0.24 ? mix(MAPLE, GOLD, tint) : mix(LEAF_A, LEAF_B, tint);
-      const x = wx - originX;
-      const z = wz - originZ;
-      const y = h - 0.3;
-      buf.cone(x, y, z, 0.55 * s, y + 3 * s, 0.4 * s, TRUNK);
-      if (grove > 0.24) {
-        buf.cone(x, y + 2 * s, z, s, y + 4 * s, 3.8 * s, leaf);
-        buf.cone(x, y + 4 * s, z, 3.8 * s, y + 8 * s, 3 * s, leaf);
-        buf.cone(x, y + 8 * s, z, 3 * s, y + 10 * s, 0, leaf);
-      } else {
-        buf.cone(x, y + 2 * s, z, 3.4 * s, y + 8 * s, 0, leaf);
-        buf.cone(x, y + 5.5 * s, z, 2.5 * s, y + 11.5 * s, 0, alpine && h>320+64*tint ? SNOW : leaf);
+      const species = speciesAt(wx, wz, h, roll, tint, granite);
+      // Open woodland keeps a share of the trees, and granite country far fewer.
+      if (keep >= forest * 0.72 * DENSITY[species] * (1 - 0.6 * granite)) continue;
+      let s = Math.min(canopyAt(wx, wz, h) / 11.5, 1.1 + 0.9 * hash01(gx, gz, WORLD_SEED + 4));
+      if (species === 'sequoia') s = canopyAt(wx, wz, h) / 11.5;
+      // A crown must not reach out over ground where the dragon may fly lower: the
+      // edge of a clearing or the lip of a cliff. Trees may still lean over water.
+      const reach = 3.5 * s;
+      for (let q = 0; q < 4; q++) {
+        const ux = wx + (q === 0 ? reach : q === 1 ? -reach : 0), uz = wz + (q === 2 ? reach : q === 3 ? -reach : 0);
+        const g = heightAt(ux, uz);
+        if (g >= 3) s = Math.min(s, (g + canopyAt(ux, uz, g) + 4 - h) / 11.5);
       }
+      if (s < 0.65) continue;
+      const grove = fbm(wx / 540, wz / 540, 2, WORLD_SEED + 506);
+      const blend: Tint = (a, b) => mix(a, b, tint);
+      SHAPES[species](buf, wx - originX, h - 0.3, wz - originZ, s, blend, grove > 0.24, climate > 0.22 && h > 320 + 64 * tint);
       treeCount++;
     }
   }

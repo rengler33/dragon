@@ -1,3 +1,5 @@
+import { layout } from './districtLayout';
+import { districtAt } from './districts';
 import { regionAt, wildZone } from './regions';
 import { treeAt } from './wonders';
 import { guideCave } from './discoveries';
@@ -22,15 +24,15 @@ const HOME_ROCKS = [
 
 function cluster(i: number, j: number): Island[] {
   if (i === 0 && j === 0) {
-    return HOME_ROCKS.map(([x, y, z, radius], seed) => ({ x, y, z, radius, seed: seed + 11 }));
+    return HOME_ROCKS.slice(0,4).map(([x, y, z, radius], seed) => ({ x, y, z, radius, seed: seed + 11 }));
   }
   const rand = (k: number) => hash01(i, j, WORLD_SEED + 800 + k);
-  if (rand(0) < 0.26) return [];
+  if (rand(0) < 0.72) return [];
   const x = i * REGION + (rand(1) * 850 - 425);
   const z = j * REGION - (500 + rand(2) * 90);
   const rocks: Island[] = [];
   // Two staggered rows frame a generous flight corridor.
-  for (let k = 0; k < 8; k++) {
+  for (let k = 0; k < 5; k++) {
     const side = k % 2 ? 1 : -1;
     const px = x + side * (95 + rand(3 + k) * 110);
     const pz = z + 235 - Math.floor(k / 2) * 155 - (k % 2) * 65;
@@ -58,6 +60,22 @@ export function islandsAt(x: number, z: number): readonly Island[] {
 // Slide around a rounded volume enclosing the cliff, hanging roots and crown.
 // Only adjust movement near a rock. The stick still controls the heading.
 export function skirtIslands(s: {x: number; y: number; z: number}, dx: number, dy: number, dz: number): void {
+  const district=districtAt(s.x,s.z);
+  if(district && district.r<1200){
+    for(const object of layout(district.zone)){
+      if(!object.height || s.y>object.y+object.height+14) continue;
+      const x=district.dx-object.x,z=district.dz-object.z;
+      const radius=object.radius+10,d=Math.hypot(x,z);
+      if(d>=radius*1.5 || !d) continue;
+      const toward=-(dx*x+dz*z)/d;
+      if(toward<=0) continue;
+      const push=toward*Math.min(1,3-2*d/radius);
+      const slip=(dx*z-dz*x<0?-1:1)*push*.52;
+      dx+=(push*x+slip*z)/d;
+      dz+=(push*z-slip*x)/d;
+      dy+=push*.52;
+    }
+  }
   const rocks = islandsAt(s.x,s.z);
   const tree = treeAt(s.x,s.z);
   // Two extra volumes leave an open flight path beneath the boughs.
@@ -98,5 +116,8 @@ export function skirtIslands(s: {x: number; y: number; z: number}, dx: number, d
       dz -= slide * nx;
     }
   }
+  // A gentle updraft from the first cave exit carries level flight through the high rainbow.
+  if(s.z< -1550 && s.z> -2048 && Math.abs(s.x)<95 && dz<0 && s.y<365 && dy>=0)
+    dy+=Math.min(365-s.y,-dz*0.33)*(1-Math.abs(s.x)/95);
   guideCave(s, dx, dy, dz);
 }

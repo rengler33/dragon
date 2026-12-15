@@ -17,10 +17,10 @@ it('keeps the castle lawn level and free of trees', () => {
 
 it('regenerates the same landmarks and geometry after visiting distant regions', () => {
   const home = islandsAt(0, 0);
-  expect(home).toHaveLength(8);
+  expect(home).toHaveLength(4);
   const first = sceneryGeometry(1, -2)!;
   let clusters = 0, castles = 0;
-  for (let i = -25; i <= 25; i++) {
+  for (let i = -80; i <= 80; i++) {
     const x = i * REGION, z = 23001 * REGION;
     if (islandsAt(x, z).length) clusters++;
     if (castleAt(x, z)) castles++;
@@ -51,14 +51,14 @@ it('drifts balloons independently and restores their poses after streaming',()=>
   const chunks=new ChunkManager();
   const poses=(t:number)=>{
     chunks.animate(t);
-    const group=chunks.group.children.find(child=>child.type==='Group' && child.children.length===3)!;
+    const group=chunks.group.children.find(child=>child.type==='Group' && child.children.length===2)!;
     return group.children.map(m=>m.position.clone());
   };
-  chunks.update(389,631,0);
+  chunks.update(-1146,-1421,0);
   const start=poses(0),later=poses(6);
-  for(let i=0;i<3;i++) expect(start[i].distanceTo(later[i])).toBeGreaterThan(5);
+  for(let i=0;i<2;i++) expect(start[i].distanceTo(later[i])).toBeGreaterThan(5);
   expect(later[0].y-start[0].y).not.toBeCloseTo(later[1].y-start[1].y);
   chunks.update(5e6,-5e6,0);
-  chunks.update(389,631,0);
+  chunks.update(-1146,-1421,0);
   expect(poses(6)).toEqual(later);
 });

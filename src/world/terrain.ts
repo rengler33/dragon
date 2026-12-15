@@ -1,3 +1,4 @@
+import { districtAt, districtHeight, trackAt } from './districts';
 import { rockFloor } from './outcrops';
 import { gardenAt, gardenHeight, wildZone } from './regions';
 import { landmarkAt } from './landmarks';
@@ -6,6 +7,7 @@ import { climateAt, climateHeight } from './climate';
 import { boatAt } from './boats';
 import { roadDistance } from './roads';
 import { fbm, hash01, smoothstep } from './noise';
+import { carve, domes, graniteAt, mountains as ranges, riverStrength, roughness, softCap, swell, upland } from './relief';
 
 import { WORLD_SEED } from './seed';
 export { WORLD_SEED };
@@ -17,6 +19,23 @@ const HOME_HEIGHT = 14;
 const HOME_INNER_RADIUS = 250;
 const HOME_OUTER_RADIUS = 1300;
 
+/** What shaped the land at a point, for colouring it. */
+export interface Land {
+  /** Metres removed by a river: positive inside a river valley or canyon. */
+  cut: number;
+  /** Metres added by a mountain range. */
+  peaks: number;
+  /** 0 to 1: granite country. */
+  granite: number;
+  /** Metres added by a granite dome. */
+  dome: number;
+  /** Metres added by a plateau. */
+  plateau: number;
+}
+const scratch: Land = { cut: 0, peaks: 0, granite: 0, dome: 0, plateau: 0 };
+/** Describes the point most recently passed to heightAt. Read it straight after that call. */
+export const land: Land = { ...scratch };
+
 /**
  * Terrain height in metres at a world position. Pure function of (x, z):
  * this is what makes the infinite world consistent.
@@ -27,18 +46,38 @@ function naturalHeight(x: number, z: number): number {
   const detail = fbm(x / 120, z / 120, 2, WORLD_SEED + 202);
   // Ridged noise makes mountain ranges. Kept to few octaves so the slopes stay
   // rounded and storybook-like, and gentle enough for the flight assist to climb.
-  const ridge = 1 - Math.abs(fbm(x / 4500, z / 4500, 2, WORLD_SEED + 303));
-  const mountains = smoothstep(-0.1, 0.6, continent) * ridge * ridge * 290;
+  const mountains = smoothstep(-0.1, 0.6, continent) * swell(x, z) * 150;
 
-  const wild = 18 + continent * 45 + hills * 32 + detail * 3 + mountains;
+  // Some country is flat plain and some is rugged downland.
+  const rough = roughness(x, z);
+  const wild = 12 + continent * 54 + hills * (13 + 44 * rough) + detail * (2 + 3 * rough) + mountains;
 
   // The start area is always a gentle meadow, blended into the wild terrain.
   const home = HOME_HEIGHT + hills * 5 + detail * 1.5;
   const k = smoothstep(HOME_INNER_RADIUS, HOME_OUTER_RADIUS, Math.sqrt(x * x + z * z));
   const meadow = smoothstep(210, 340, Math.hypot(x, z - 375));
-  const base = climateHeight(x,z,home + (wild - home) * k * meadow);
+  const climate = climateAt(x, z);
+  const alpine = climate > 0 ? climate : 0;
+  let base = climateHeight(x, z, home + (wild - home) * k * meadow, climate);
+  // Plateaus stop at the shore, so the lakes and seas stay where they were.
+  const plateau = upland(x, z, hills) * (1 - alpine) * smoothstep(-14, 10, wild);
+  const granite = graniteAt(x, z) * smoothstep(-0.5, -0.15, climate);
+  const dome = granite > 0 ? domes(x, z) : 0;
+  const peaks = ranges(x, z, alpine);
+  base += plateau + granite * (18 + dome) + peaks;
+  // Rivers rise at the foot of the ranges and cut canyons through the high country.
+  const cut = carve(x, z, base, riverStrength(x, z, alpine) * smoothstep(170, 50, peaks));
+  scratch.cut = base - cut;
+  scratch.peaks = peaks;
+  scratch.granite = granite;
+  scratch.dome = granite * dome;
+  scratch.plateau = plateau;
+  base = softCap(cut);
   const lake = smoothstep(1,0.64,Math.hypot((x-380)/118,(z-42)/115));
-  return gardenHeight(x,z,volcanicHeight(x,z,base-(base+15)*lake));
+  const track=trackAt(x,z);
+  if(track<2.2) base+=(29+5*hills-base)*smoothstep(2.2,1.1,track);
+  if(districtAt(x,z) || track<2.2) scratch.granite=scratch.dome=0;
+  return districtHeight(x,z,gardenHeight(x,z,volcanicHeight(x,z,base-(base+15)*lake)));
 }
 
 /** The surface a flyer must stay above: terrain, or the water where it is deeper. */
@@ -52,12 +91,23 @@ export function groundAt(x: number, z: number): number {
 export const REGION = 2048;
 export const regionIndex = (v: number) => Math.floor(v / REGION + 0.5);
 
+// Settlements need open ground: not a cliff edge, a canyon rim or a river bank.
+function level(x: number, z: number, y: number, radius: number, tolerance: number): boolean {
+  for (let k = 0; k < 6; k++) {
+    const h = naturalHeight(x + radius * HEX_X[k], z + radius * HEX_Z[k]);
+    if (h < 1 || Math.abs(h - y) > tolerance) return false;
+  }
+  return true;
+}
+const HEX_X = [1, 0.5, -0.5, -1, -0.5, 0.5];
+const HEX_Z = [0, 0.8660254037844386, 0.8660254037844386, 0, -0.8660254037844386, -0.8660254037844386];
+
 function castleSite(i: number, j: number) {
   const home = i === 0 && j === 0;
   const x = i * REGION + (home ? -82 : Math.round(hash01(i, j, WORLD_SEED + 11) * 840 - 420));
   const z = j * REGION + (home ? -248 : Math.round(hash01(i, j, WORLD_SEED + 12) * 360 + 120));
   const y = naturalHeight(x, z);
-  if (!home && (y < 5 || y > 155 || wildZone(x,z,175))) return null;
+  if (!home && (hash01(i,j,WORLD_SEED+751)>0.56 || y < 5 || y > 250 || wildZone(x,z,175) || !level(x, z, y, 130, 42))) return null;
   return { x, z, y: home ? 70 : y + 9, style: home ? 0 : Math.floor(hash01(i, j, WORLD_SEED + 13) * 3) };
 }
 
@@ -81,6 +131,11 @@ export function cityHeight(r: number) {
 
 export function heightAt(x: number, z: number): number {
   const h = naturalHeight(x,z);
+  land.cut = scratch.cut;
+  land.peaks = scratch.peaks;
+  land.granite = scratch.granite;
+  land.dome = scratch.dome;
+  land.plateau = scratch.plateau;
   const village = villageAt(x,z);
   const distance = village ? Math.hypot(x-village.x,z-village.z) : Infinity;
   if (village && distance < 188) return h + (village.y-h)*smoothstep(188,122,distance);
@@ -96,7 +151,7 @@ export function heightAt(x: number, z: number): number {
 }
 
 export function forestAt(x: number, z: number): number {
-  if(heatAt(x,z)>0 || gardenAt(x,z)>0.32) return 0;
+  if((districtAt(x,z)?.weight??0)>0.45 || Math.abs(trackAt(x,z)-1)<0.085 || heatAt(x,z)>0 || gardenAt(x,z)>0.32) return 0;
   const village = villageAt(x,z);
   const fields = village ? smoothstep(122,158,Math.hypot(x-village.x,z-village.z)) : 1;
   const c = castleAt(x, z);
@@ -108,16 +163,28 @@ export function forestAt(x: number, z: number): number {
     * smoothstep(-0.2, 0.35, fbm(x / 900, z / 900, 2, WORLD_SEED + 505));
 }
 
+/** Trees stop here: higher in the alpine zones, where the ranges are tall enough to show it. */
+export function treeline(x: number, z: number): number {
+  return 285 + 143 * smoothstep(0.08, 0.56, climateAt(x, z));
+}
+
 export function canopyAt(x: number, z: number, h: number): number {
-  const treeline = 148 + 280*smoothstep(0.08,0.56,climateAt(x,z));
-  return 24 * smoothstep(0, 0.52, forestAt(x, z)) * smoothstep(1, 12, h) * smoothstep(treeline, treeline-35, h);
+  const top = treeline(x, z);
+  return 24 * smoothstep(0, 0.52, forestAt(x, z)) * smoothstep(1, 12, h) * smoothstep(top, top - 35, h);
 }
 
 export function flightFloor(x: number, z: number): number {
-  const floor=rockFloor(x,z,Math.max(surfaceFloor(x,z),12*smoothstep(55,15,roadDistance(x,z))));
+  const floor=rockFloor(x,z,Math.max(surfaceFloor(x,z),59*smoothstep(0.32,0.055,Math.abs(trackAt(x,z)-1)),12*smoothstep(55,15,roadDistance(x,z))));
   const site=landmarkAt(x,z);
-  if(!site || site.kind==='balloons' || site.kind==='flowers' || site.kind==='mushrooms') return floor;
+  if(!site || site.kind==='balloons' || site.kind==='flowers' || site.kind==='mushrooms' || site.kind==='waterfall') return floor;
   const d=Math.hypot(site.x-x,site.z-z);
+  // Cliff dwellings follow the slope, so the clearance follows it too.
+  if(site.kind==='arch'){
+    // Low passes can thread the central opening. Raise only over the feet.
+    const side=Math.abs(x-site.x);
+    return Math.max(floor,floor+(site.top-floor)*smoothstep(40,72,side)*smoothstep(99,79,side)*smoothstep(85,26,Math.abs(z-site.z)));
+  }
+  if(site.kind==='dwelling') return floor+32*smoothstep(106,74,d);
   return Math.max(floor, floor+(site.top-floor)*smoothstep(98,46,d));
 }
 
@@ -151,9 +218,21 @@ export function villageAt(x: number, z: number) {
   const vx = i*REGION + side*(home ? 640 : 702);
   const vz = j*REGION + (home ? (side > 0 ? 96 : 367) : 180 + 170*hash01(i,j,WORLD_SEED+711));
   if (Math.abs(x-vx)>200 || Math.abs(z-vz)>200) return null;
+  const key = ((i + 1048576) * 2097152 + j + 1048576) * 2 + (side > 0 ? 1 : 0);
+  let village = hamlets.get(key);
+  if (village === undefined) {
+    village = hamlet(i, j, side, vx, vz, home);
+    hamlets.set(key, village);
+    if (hamlets.size > 64) hamlets.delete(hamlets.keys().next().value!);
+  }
+  return village;
+}
+
+const hamlets = new Map<number, ReturnType<typeof hamlet>>();
+function hamlet(i: number, j: number, side: number, vx: number, vz: number, home: boolean) {
   const castle = castleAt(vx,vz);
   if (castle && Math.hypot(vx-castle.x,vz-castle.z)<390) return null;
   const y = naturalHeight(vx,vz);
-  if (y < 7 || y > 155 || wildZone(vx,vz,175)) return null;
+  if (y < 7 || y > 230 || wildZone(vx,vz,175) || (!home && !level(vx, vz, y, 150, 30))) return null;
   return {x:vx, y, z:vz, seed:Math.floor(hash01(i*2+side,j,WORLD_SEED+710)*65536)};
 }

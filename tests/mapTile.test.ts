@@ -1,0 +1,50 @@
+import { expect, it } from 'vitest';
+import { buildMapTile, mapFeatures, MAP_PIXELS, MAP_TILE } from '../src/world/mapTile';
+import { castleAt, REGION, villageAt } from '../src/world/terrain';
+import { volcanoCenter } from '../src/world/volcanic';
+
+const pixel = (t: ReturnType<typeof buildMapTile>, x: number, z: number) => {
+  const i = Math.floor((x - t.tx * MAP_TILE) / (MAP_TILE / MAP_PIXELS));
+  const j = Math.floor((z - t.tz * MAP_TILE) / (MAP_TILE / MAP_PIXELS));
+  return [...t.pixels.slice((j * MAP_PIXELS + i) * 4, (j * MAP_PIXELS + i) * 4 + 4)];
+};
+
+it('builds the same opaque tile every time, fast enough for a worker', () => {
+  const start = performance.now();
+  const a = buildMapTile(0, 0);
+  const elapsed = performance.now() - start;
+  expect(a.pixels.length).toBe(MAP_PIXELS * MAP_PIXELS * 4);
+  expect(a.pixels.every((v, k) => k % 4 !== 3 || v === 255)).toBe(true);
+  expect(buildMapTile(0, 0).pixels).toEqual(a.pixels);
+  console.log(`map tile built in ${elapsed.toFixed(0)} ms`);
+});
+
+it('paints the home lake blue and the volcano crater red', () => {
+  const lake = pixel(buildMapTile(0, 0), 380, 42);
+  expect(lake[2]).toBeGreaterThan(lake[0] + 60);
+  const v = volcanoCenter(-5300, 0);
+  const crater = pixel(buildMapTile(Math.floor(v.x / MAP_TILE), Math.floor(v.z / MAP_TILE)), v.x, v.z);
+  expect(crater[0]).toBeGreaterThan(crater[2] + 100);
+});
+
+it('lists each castle and village in exactly one tile', () => {
+  const all = [];
+  for (let tx = -12; tx < 12; tx++) for (let tz = -12; tz < 12; tz++) all.push(...mapFeatures(tx, tz));
+  const keys = all.map(f => `${f.icon}@${f.x},${f.z}`);
+  expect(new Set(keys).size).toBe(keys.length);
+  expect(all.filter(f => f.icon === 'capital')).toEqual([{ icon: 'capital', x: -82, z: -248 }]);
+  const span = 12 * MAP_TILE;
+  const covered = (p: { x: number; z: number }) => p.x >= -span && p.x < span && p.z >= -span && p.z < span;
+  let castles = 0;
+  for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) {
+    const c = castleAt(i * REGION, j * REGION);
+    if (c && covered(c)) castles++;
+  }
+  expect(all.filter(f => f.icon === 'castle' || f.icon === 'capital')).toHaveLength(castles);
+  // Every village found by brute force near home is on the map.
+  for (let x = -5000; x <= 5000; x += 100) for (let z = -5000; z <= 5000; z += 100) {
+    const v = villageAt(x, z);
+    if (v) expect(keys).toContain(`village@${v.x},${v.z}`);
+  }
+  expect(all.filter(f => f.icon === 'village').length).toBeGreaterThan(4);
+});

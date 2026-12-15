@@ -1,3 +1,7 @@
+import { Sanctuaries } from "./world/sanctuaries";
+import { districtAt } from "./world/districts";
+import { Transport } from "./world/transport";
+import { resume, autosave } from './game/resume';
 import { GlassGarden } from "./world/glassGarden";
 import { Weather } from './world/weather';
 import { Magic } from './world/magic';
@@ -11,6 +15,7 @@ import { roster } from './game/roster';
 import { Dragon } from './game/dragon';
 import { createFlightState, FLIGHT, stepFlight } from './game/flight';
 import { Input } from './game/input';
+import { Minimap } from './game/minimap';
 import { ChunkManager, VIEW_DISTANCE } from './world/chunks';
 import { flightFloor, groundAt, WATER_LEVEL } from './world/terrain';
 
@@ -84,6 +89,12 @@ const chunks = new ChunkManager();
 const flocks = new Flocks();
 const flyby = new Flyby();
 const magic = new Magic();
+const sanctuaries=new Sanctuaries();
+scene.add(sanctuaries.group);
+const ocean=new THREE.Color(0x3f9fd8);
+const waters={marsh:new THREE.Color(0x33756c),surf:new THREE.Color(0x175da4),salt:new THREE.Color(0xeb83a0),spire:ocean,chimneys:ocean};
+const transport=new Transport();
+scene.add(transport.group);
 scene.add(chunks.group, flocks.group, flyby.group, magic.group);
 
 function startCoordinate(key: string) {
@@ -95,7 +106,9 @@ const homeStart = !params.has('x') && !params.has('z');
 const startZ = homeStart ? 375 : startCoordinate('z');
 const startY = Math.max(groundAt(startX,startZ)+(homeStart ? 135 : 45),
   flightFloor(startX,startZ)+11, Math.min(FLIGHT.ceiling,startCoordinate('y')));
-const state = createFlightState(startX,startY,startZ);
+// ?yaw= is in degrees, anticlockwise from north, for lining up screenshots.
+const saved=resume(params);
+const state = saved?.state ?? createFlightState(startX,startY,startZ,startCoordinate('yaw')*Math.PI/180);
 let dragon = new Dragon(roster[lastChoice()]);
 scene.add(dragon.group, dragon.shadow);
 const chooser = new Chooser(index => {
@@ -106,6 +119,7 @@ const chooser = new Chooser(index => {
 });
 const chase = new ChaseCamera(camera, state);
 const input = new Input(canvas);
+const minimap = new Minimap();
 
 function resize(): void {
   const w = window.innerWidth;
@@ -125,16 +139,19 @@ if (debug) {
 }
 let fps = 60;
 
-// Load the whole view once up front so the world is there on the first frame.
-chunks.update(state.x, state.z, Infinity);
+// Build the nearby ground before the first frame. The workers fill in the
+// rest of the view during the first second.
+chunks.prime(state.x, state.z, 3);
 
 let last = performance.now();
-let worldTime = debug ? Math.max(0,startCoordinate('time')) : 0;
+let worldTime = saved?.time ?? (debug ? Math.max(0,startCoordinate('time')) : 0);
+autosave(state,()=>worldTime);
 function frame(now: number): void {
   const dt = Math.max(0, Math.min((now - last) / 1000, 0.25));
   last = now;
 
   chooser.poll();
+  minimap.visible = !chooser.open;
   if (chooser.open) {
     chooser.render(renderer, dt);
     return;
@@ -149,6 +166,11 @@ function frame(now: number): void {
   flocks.update(state.x,state.z,worldTime);
   flyby.update(dt,state,dragon.breed);
   magic.update(dt,worldTime,state);
+  transport.update(state.x,state.z,worldTime);
+  sanctuaries.update(state.x,state.z,worldTime);
+  const district=districtAt(state.x,state.z);
+  water.material.color.copy(ocean);
+  if(district) water.material.color.lerp(waters[district.zone.kind],district.weight);
 
   weather.update(camera,worldTime,canvas.height);
   garden.update(state.x,state.z,worldTime);
@@ -156,6 +178,7 @@ function frame(now: number): void {
   water.position.set(state.x, WATER_LEVEL, state.z);
 
   renderer.render(scene, camera);
+  minimap.update(state.x, state.z, state.yaw);
 
   if (hud && dt > 0) {
     fps += (1 / dt - fps) * 0.05;

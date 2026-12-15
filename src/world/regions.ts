@@ -1,3 +1,4 @@
+import { districtAt, trackAt } from './districts';
 import { climateAt } from './climate';
 import { smoothstep } from './noise';
 import { craterDistance } from './volcanic';
@@ -27,7 +28,7 @@ export function gardenHeight(x:number,z:number,base:number) {
 // Test the footprint, not the region's origin. A cave or canopy may extend
 // hundreds of metres past the anchor used to stream it.
 export function wildZone(x:number,z:number,margin=0) {
-  return craterDistance(x,z)<1900+margin || gardenDistance(x,z)<1370+margin;
+  return (districtAt(x,z)?.r??Infinity)<1120+margin || trackAt(x,z)<1.28+margin/308 || craterDistance(x,z)<1900+margin || gardenDistance(x,z)<1370+margin;
 }
 
 export function regionAt(x:number,z:number) {
