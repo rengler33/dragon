@@ -1,4 +1,4 @@
-import { wildZone } from './regions';
+import { protectedTerrain } from './regions';
 import { heightAt, castleAt, isCapital, REGION, regionIndex, villageAt } from './terrain';
 
 interface Point { x: number; z: number }
@@ -55,7 +55,7 @@ export function routesFrom(i: number, j: number): Point[][] {
     if(!k) return true;
     const q=path[k-1], n=Math.ceil(Math.hypot(q.x-p.x,q.z-p.z)/96);
     for(let step=0;step<n;step++){
-      if(wildZone(p.x+(q.x-p.x)*step/n,p.z+(q.z-p.z)*step/n,55)) return false;
+      if(protectedTerrain(p.x+(q.x-p.x)*step/n,p.z+(q.z-p.z)*step/n,55)) return false;
     }
     return true;
   }));

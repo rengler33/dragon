@@ -1,4 +1,5 @@
-import { railCenter, districts, type District } from './districts';
+import { railDistance, railOrigin, stations } from './railway';
+import { districts, type District } from './districts';
 import { terrainColor, type RGB } from './chunkData';
 import { CANOPY, speciesAt, type Species } from './flora';
 import { hash01 } from './noise';
@@ -67,6 +68,7 @@ export function buildMapTile(tx: number, tz: number): MapTile {
         const light = 0.3 + 0.7 * Math.max(0, nx * SUN[0] + ny * SUN[1] + nz * SUN[2]) / SUN[1];
         c = [c[0] * light, c[1] * light, c[2] * light];
       }
+      if(railDistance(wx,wz)<6) c=[0.22,0.14,0.10];
       const o = (j * MAP_PIXELS + i) * 4;
       pixels[o] = toSrgb(Math.min(1, c[0]));
       pixels[o + 1] = toSrgb(Math.min(1, c[1]));
@@ -100,7 +102,8 @@ export function mapFeatures(tx: number, tz: number): MapFeature[] {
   for(const zone of districts) add(zone.kind,{
     x:zone.x+16000*Math.round((x0-zone.x)/16000),z:zone.z+16000*Math.round((z0-zone.z)/16000)
   });
-  add('rail',railCenter(x0,z0));
+  const origin=railOrigin(x0,z0);
+  for(const stop of stations) add('rail',{x:origin.x+stop.x,z:origin.z+stop.z});
   add('volcano', volcanoCenter(x0 + MAP_TILE / 2, z0 + MAP_TILE / 2));
   add('glass', gardenCenter(x0 + MAP_TILE / 2, z0 + MAP_TILE / 2));
   return found;

@@ -1,3 +1,4 @@
+import { destinations, type Destination } from './destinations';
 import * as T from 'three';
 import { Dragon } from './dragon';
 import { roster } from './roster';
@@ -19,10 +20,13 @@ export class Chooser {
   private menu = document.querySelector<HTMLElement>('#chooser')!;
   private button = document.querySelector<HTMLButtonElement>('#choose')!;
   private dots = document.querySelector<HTMLElement>('#dots')!;
+  private places = document.querySelector<HTMLDialogElement>('#places')!;
+  private jump = document.querySelector<HTMLButtonElement>('#jump')!;
+  private cards: HTMLButtonElement[] = [];
   private previous = new Set<string>();
   private time = 0;
 
-  constructor(private select: (index: number) => void) {
+  constructor(private select: (index: number, destination?: Destination) => void) {
     const sun = new T.DirectionalLight(0xfff0d5, 2.6);
     sun.position.set(5, 8, 5);
     this.scene.add(sun, new T.HemisphereLight(0xf4faff, 0xffdaca, 1.8));
@@ -36,11 +40,42 @@ export class Chooser {
       else this.toggle();
     };
     this.button.onclick = () => this.toggle();
-    for (const el of this.menu.querySelectorAll('button')) {
+    for (const el of this.menu.querySelectorAll<HTMLButtonElement>('#prev, #next, #fly')) {
       el.onclick = () => el.dataset.step ? this.browse(Number(el.dataset.step)) : this.toggle();
+    }
+    this.jump.onclick = () => this.openPlaces();
+    this.places.querySelector<HTMLButtonElement>('#back')!.onclick = () => this.places.close();
+    const grid = this.places.querySelector('#destinations')!;
+    for (const place of destinations) {
+      const card = document.createElement('button');
+      const icon = document.createElement('span');
+      icon.textContent = place.icon;
+      icon.setAttribute('aria-hidden', 'true');
+      card.append(icon, place.name);
+      card.onclick = () => this.toggle(false, place);
+      this.cards.push(card);
+      grid.append(card);
     }
     window.addEventListener('keydown', e => {
       if (e.repeat) return;
+      if (this.places.open) {
+        const steps: Record<string, number> = {
+          ArrowLeft: -1, KeyA: -1, ArrowRight: 1, KeyD: 1,
+          ArrowUp: -2, KeyW: -2, ArrowDown: 2, KeyS: 2,
+        };
+        if (steps[e.code]) this.moveFocus(steps[e.code]);
+        else if (['Escape','KeyJ','KeyC'].includes(e.code)) this.places.close();
+        else if (['Enter','Space'].includes(e.code)) this.confirmPlace();
+        else return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        return;
+      }
+      if (this.open && (e.code === 'KeyJ' || (document.activeElement === this.jump && ['Enter','Space'].includes(e.code)))) {
+        e.preventDefault();
+        this.openPlaces();
+        return;
+      }
       if (e.code === 'KeyC' || (this.open && ['Enter','Space','Escape'].includes(e.code))) {
         e.preventDefault();
         this.toggle(e.code === 'Escape');
@@ -50,7 +85,30 @@ export class Chooser {
     });
   }
 
-  private toggle(cancel = false) {
+  private openPlaces() {
+    this.places.showModal();
+    this.cards[0].focus();
+  }
+
+  private moveFocus(step: number) {
+    const index = this.cards.indexOf(document.activeElement as HTMLButtonElement);
+    const count = this.cards.length;
+    let next = (index + step + count) % count;
+    // The last card spans both columns when the grid has an odd number of places.
+    if (count % 2 && Math.abs(step) === 2) {
+      if (index + step < 0 || index + step === count) next = count - 1;
+      else if (index === count - 1 && step > 0) next = 0;
+    }
+    this.cards[index < 0 ? 0 : next].focus();
+  }
+
+  private confirmPlace() {
+    const button = document.activeElement;
+    if (button instanceof HTMLButtonElement && this.places.contains(button)) button.click();
+  }
+
+  private toggle(cancel = false, destination?: Destination) {
+    if (this.places.open) this.places.close();
     this.open = !this.open;
     this.button.hidden = this.open;
     this.menu.hidden = !this.open;
@@ -62,7 +120,7 @@ export class Chooser {
       this.clear();
       if (cancel) this.index = this.original;
       else {
-        this.select(this.index);
+        this.select(this.index, destination);
         try { localStorage.setItem(key, roster[this.index].name); } catch { /* private browsing */ }
       }
     }
@@ -100,6 +158,9 @@ export class Chooser {
     for (const pad of navigator.getGamepads?.() ?? []) {
       if (!pad?.connected || pad.mapping !== 'standard') continue;
       const down = (i: number) => pad.buttons[i]?.pressed;
+      if (down(2)) held.add('jump');
+      if (down(12) || pad.axes[1] < -0.55) held.add('up');
+      if (down(13) || pad.axes[1] > 0.55) held.add('down');
       if (down(3)) held.add('choose');
       if (down(0)) held.add('ok');
       if (down(1)) held.add('back');
@@ -107,7 +168,13 @@ export class Chooser {
       if (down(15) || down(5) || pad.axes[0] > 0.55) held.add('right');
     }
     const pressed = (s: string) => held.has(s) && !this.previous.has(s);
-    if (pressed('choose') || (this.open && pressed('ok'))) this.toggle();
+    if (this.places.open) {
+      if (pressed('back') || pressed('choose') || pressed('jump')) this.places.close();
+      else if (pressed('ok')) this.confirmPlace();
+      else if (pressed('left') || pressed('right')) this.moveFocus(pressed('left') ? -1 : 1);
+      else if (pressed('up') || pressed('down')) this.moveFocus(pressed('up') ? -2 : 2);
+    } else if (this.open && pressed('jump')) this.openPlaces();
+    else if (pressed('choose') || (this.open && pressed('ok'))) this.toggle();
     else if (this.open && pressed('back')) this.toggle(true);
     else if (this.open && (pressed('left') || pressed('right'))) this.browse(pressed('left') ? -1 : 1);
     this.previous = held;

@@ -1,3 +1,4 @@
+import { meadowFarmAt } from './farms';
 import { districtAt } from './districts';
 import { DENSITY, speciesAt, type Species } from './flora';
 import { outcropAt } from './outcrops';
@@ -508,6 +509,7 @@ const SHAPES: Record<Species, (b: TriBuffer, x: number, y: number, z: number, s:
 };
 
 function buildTrees(cx: number, cz: number) {
+  const farm=meadowFarmAt(cx,cz);
   const buf = new TriBuffer();
   const originX = cx * CHUNK_SIZE;
   const originZ = cz * CHUNK_SIZE;
@@ -520,6 +522,8 @@ function buildTrees(cx: number, cz: number) {
       const wx = (gx + 0.15 + 0.7 * hash01(gx, gz, WORLD_SEED + 1)) * TREE_CELL;
       const wz = (gz + 0.15 + 0.7 * hash01(gx, gz, WORLD_SEED + 2)) * TREE_CELL;
 
+      if(farm && wx>=farm.x-12 && wx<=farm.x+farm.width+12 &&
+          wz>=farm.z-12 && wz<=farm.z+farm.depth+12) continue;
       const forest = forestAt(wx, wz);
       const keep = hash01(gx, gz, WORLD_SEED + 3);
       if (keep >= forest * 0.72) continue;

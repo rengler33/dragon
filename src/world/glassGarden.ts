@@ -1,7 +1,8 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { gardenCenter, gardenDistance } from './regions';
-import { hash01 } from './noise';
+import { WORLD_SEED } from './seed';
+import { hash2, hash01 } from './noise';
 
 const tau=Math.PI*2;
 const V=T.Vector3;
@@ -234,36 +235,52 @@ export class GlassGarden {
     this.group.visible=false;
   }
 
-  private build(){
-    this.group.add(lake(this.material));
+  private templates(){
     const flowers=palettes.map((_,k)=>bouquet(k,this.material));
     const arch=arches(this.material),cascade=falls(this.material);
-    for(let k=-1;k<=1;k++){
+    return {flowers,arch,cascade,water:lake(this.material),pair:[jelly(this.material,0),jelly(this.material,1)]};
+  }
+  private models?:ReturnType<GlassGarden['templates']>;
+
+  private build(x:number,z:number){
+    // Reuse the heavy glass meshes; only the arrangements change on travel.
+    const {water,flowers,arch,cascade,pair}=this.models??=this.templates();
+    this.group.clear();
+    this.swimmers.length=0;
+    this.group.add(water);
+    const home=x===0 && z===5200;
+    const seed=home?0:hash2(x,z,WORLD_SEED+642);
+    const roll=(i:number,j:number,k:number)=>hash01(i,j,k^seed);
+    const count=home?3:2+Math.floor(roll(1,1,35)*3);
+    for(let i=0;i<count;i++){
+      const k=i-(count-1)/2;
       const ring=arch.clone();
-      ring.position.z=k*420;
-      ring.rotation.y=0.13*k;
+      ring.position.z=k*840/(count-1);
+      ring.rotation.y=home?.13*k:(roll(i,2,65)-.5)*.7;
+      if(!home) ring.scale.set(1+.33*roll(i,1,63),.9+.45*roll(i,1,64),1);
       this.group.add(ring);
     }
     for(const side of [-1,1]){
       const waterfall=cascade.clone();
-      waterfall.position.set(side*356,0,side*215);
+      const fallsZ=side*(home?215:125+roll(side,3,38)*265);
+      waterfall.position.set(side*(home?356:340+roll(side,1,13)*95),0,fallsZ);
+      if(!home) waterfall.scale.y=.74+.59*roll(side,2,91);
       this.group.add(waterfall);
       for(let k=0;k<16;k++){
-        const plant=flowers[(k*3+side+2)%5].clone();
+        const plant=flowers[(k*3+side+2+seed%5)%5].clone();
         const inner=k<7;
-        const x=inner?242+24*Math.sin(k*5):510+196*hash01(k,side,821);
-        const z=inner?(k-3)*210:(k-11)*173;
-        if(inner && Math.abs(z-side*215)<125) continue;
+        const x=inner?242+24*Math.sin(k*5+seed%19):510+196*roll(k,side,821);
+        const z=(inner?(k-3)*210:(k-11)*173)+(home?0:90*(roll(k,side,98)-.5));
+        if(inner && Math.abs(z-fallsZ)<125) continue;
         plant.position.set(side*x,0,z);
-        plant.scale.setScalar(0.56+hash01(k,side,54)*(inner?0.56:1.11));
+        plant.scale.setScalar(0.56+roll(k,side,54)*(inner?0.56:1.11));
         plant.rotation.y=k*2.4;
         this.group.add(plant);
       }
     }
-    const pair=[jelly(this.material,0),jelly(this.material,1)];
     for(let i=0;i<8;i++){
       const swimmer=pair[i%2].clone();
-      swimmer.scale.setScalar(.55+.45*hash01(i,0,60));
+      swimmer.scale.setScalar(.55+.45*roll(i,0,60));
       this.swimmers.push(swimmer);
       this.group.add(swimmer);
     }
@@ -272,8 +289,8 @@ export class GlassGarden {
   update(x:number,z:number,time:number){
     this.group.visible=gardenDistance(x,z)<3000;
     if(!this.group.visible) return;
-    if(!this.group.children.length) this.build();
     const center=gardenCenter(x,z);
+    if(this.group.position.x!==center.x || this.group.position.z!==center.z) this.build(center.x,center.z);
     this.group.position.set(center.x,0,center.z);
     // Vary the approach direction in distant gardens.
     const turn=hash01(center.x,center.z,432);

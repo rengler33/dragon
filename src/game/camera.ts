@@ -37,7 +37,8 @@ export class ChaseCamera {
       0,
       1,
     );
-    const distance = (17 + extraDistance + boost * 4) / Math.min(1, this.camera.aspect);
+    // Ease the chase distance with the field of view when boost stops for a hover.
+    const distance = (17 + extraDistance + (this.fov - 60) * 4 / 9) / Math.min(1, this.camera.aspect);
     const cosPitch = Math.cos(this.pitch);
     const cam = this.camera;
     cam.position.set(

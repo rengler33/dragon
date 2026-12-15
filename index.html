@@ -72,12 +72,53 @@
       #dots { position: absolute; bottom: 5%; width: 100%; display: flex; justify-content: center; gap: min(1vw, 10px); }
       #dots i { border-radius: 50%; width: min(3vw, 14px); aspect-ratio: 1; }
       #dots .active { outline: 3px solid white; transform: scale(1.35); }
+      #jump {
+        right: max(18px, env(safe-area-inset-right)); top: max(16px, env(safe-area-inset-top));
+        border-radius: 28px; width: auto; height: 52px; padding: 0 18px;
+        font-size: 19px; background: #164568;
+      }
+      #jump small { color: #c9edff; margin-left: 6px; }
+      #places {
+        width: min(440px, 88vw); padding: clamp(10px, 3vmin, 22px);
+        border: 3px solid white; border-radius: 26px; background: #eef9ff;
+        color: #164568; box-shadow: 0 18px 56px #0c324b55; font-family: system-ui;
+      }
+      #places::backdrop { background: #10385588; backdrop-filter: blur(5px); }
+      #places header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+      #places h2 { margin: 0 0 0 6px; font-size: clamp(20px, 5vmin, 28px); }
+      #places button { position: static; font-size: 16px; width: auto; height: 44px; padding: 0 14px; border-radius: 22px; }
+      #destinations { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+      #destinations button {
+        display: grid; place-content: center; gap: 6px; height: clamp(80px, 24vh, 140px);
+        background: #fff; color: #164568; border-radius: 18px; padding: 0;
+        font-size: clamp(14px, 4vmin, 19px);
+      }
+      #destinations span { font-size: clamp(32px, 11vh, 66px); }
+      #destinations button:last-child:nth-child(odd) {
+        grid-column: 1 / -1; grid-auto-flow: column; align-items: center;
+        height: clamp(52px, 16vh, 90px); gap: 12px;
+      }
+      @media (max-height: 460px) {
+        #destinations button { height: clamp(60px, 20vh, 88px); gap: 2px; }
+        #destinations span { font-size: clamp(28px, 9vh, 40px); }
+      }
+      #places button:focus { outline: 4px solid #efa626; outline-offset: 1px; }
+      #destinations button:focus { background: #fff6da; }
+      @media (pointer: coarse) { #jump small { display: none; } }
     </style>
   </head>
   <body>
     <canvas id="game"></canvas>
     <button id="choose" title="Choose a dragon (C or Y)" aria-label="Choose a dragon">🐲</button>
     <div id="chooser" hidden role="dialog">
+      <button id="jump" aria-haspopup="dialog">🗺️ Jump<small>J / X</small></button>
+      <dialog id="places" aria-labelledby="places-title">
+        <header>
+          <h2 id="places-title">Jump to…</h2>
+          <button id="back">‹ Back</button>
+        </header>
+        <div id="destinations"></div>
+      </dialog>
       <button id="prev" data-step="-1" aria-label="Previous dragon">‹</button>
       <button id="fly" aria-label="Fly this dragon">✓</button>
       <button id="next" data-step="1" aria-label="Next dragon">›</button>

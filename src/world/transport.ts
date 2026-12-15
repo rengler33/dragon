@@ -1,7 +1,9 @@
+import { airshipCenter, airshipPose } from './airship';
 import * as T from 'three';
 import { Parts } from '../game/parts';
 import type { Point } from '../game/dragonSurfaces';
-import { railCenter } from './districts';
+import { roadDistance } from './roads';
+import { railOrigin, railLength, railPose, stations, trainAt } from './railway';
 
 const metal=0x213643,gold=0xe7ad4b,cream=0xffe7b6,teal=0x087375,red=0xa72827;
 const material=new T.MeshPhongMaterial({vertexColors:true,shininess:21,side:T.DoubleSide});
@@ -35,45 +37,92 @@ function coach(engine:boolean){
   return p.mesh(material);
 }
 
-// Parameterise the oval by arc length so car spacing stays constant in bends.
-const path=new T.CatmullRomCurve3(Array.from({length:64},(_,i)=>
-  new T.Vector3(465*Math.sin(i*tau/64),43,308*Math.cos(i*tau/64))),true);
-const length=path.getLength();
-function pose(distance:number){
-  const t=((distance%length)+length)%length/length;
-  const point=path.getPointAt(t),dir=path.getTangentAt(t);
-  return {point,yaw:Math.atan2(-dir.z,dir.x)};
+function platform(p:Parts,index:number){
+  const {x,z,distance}=stations[index];
+  const y=railPose(distance).point.y;
+  const roof=[0x335477,teal,red,0x654785][index];
+  const side=index===0?-1:1;
+  const at=(u:number,h:number,v:number):Point=>[x+u,y+h,z+side*v];
+  block(p,cream,at(0,0,11),[152,2,14]);
+  block(p,gold,at(0,1,5),[152,.2,.6]);
+  for(let u=-68;u<=68;u+=17){
+    block(p,0x877261,at(u,-78,11),[5,154,11]);
+    block(p,metal,at(u,6,15),[.8,10,.8]);
+    block(p,gold,at(u,11,11),[1,1,14]);
+    block(p,cream,at(u,9.5,6),[1.4,2,1.4]);
+  }
+  for(const s of [-1,1])
+    p.add(roof,at(0,12,11+s*4),[150,1,8.6],[side*s*.28,0,0],box);
+  // Masonry lift tower and glazed entrance on the settlement side.
+  block(p,0xc59772,at(0,-66,23),[18,158,12]);
+  block(p,roof,at(0,14,23),[21,2,15]);
+  for(const u of [-6,0,6]){
+    block(p,0x395367,at(u,5,29),[3,9,.45]);
+    block(p,cream,at(u,7,29.3),[3,.38,.25]);
+  }
+  for(const s of [-1,1]){
+    block(p,cream,at(8*s,-65,29),[1.4,156,1.5]);
+    // Benches and luggage trunks along the sheltered side.
+    for(const u of [25,52]){
+      block(p,0x9c5033,at(u*s,2.5,13),[11,.55,2.6]);
+      block(p,0x9c5033,at(u*s,3.5,14),[11,2,.45]);
+      for(const leg of [-4,4]) block(p,metal,at(u*s+leg,1.7,13),[.6,1.5,2]);
+      block(p,teal,at((u-8)*s,2.3,11),[3.6,2.5,2]);
+      block(p,gold,at((u-8)*s,2.3,11),[.45,2.6,2.1]);
+    }
+    const u=41*s;
+    p.rod(gold,at(u,8,9),at(u,8,10),2.7);
+    p.rod(cream,at(u,8,8.8),at(u,8,9),2.35);
+    block(p,metal,at(u,9,8.65),[.32,2,.25]);
+    block(p,metal,at(u+.7,8,8.65),[1.6,.32,.25]);
+  }
 }
 
 function railway(){
-  const p=new Parts();
-  const count=164,span=length/count;
-  for(let i=0;i<count;i++){
-    const {point:{x,z},yaw}=pose(i*span);
-    block(p,0x82766a,[x,41,z],[span+.5,2.1,7],yaw);
-    block(p,0x726761,[x,31,z],[3,19,6],yaw);
-    block(p,0xb8a482,[x,39,z],[7,2.4,7],yaw);
-    for(const side of [-2,2]){
-      block(p,metal,[x+side*Math.sin(yaw),42.8,z+side*Math.cos(yaw)],[span+.45,.45,.45],yaw);
-    }
-    for(let j=-2;j<=2;j++){
-      const d=j*span/5;
-      block(p,0x563827,[x+d*Math.cos(yaw),42.25,z-d*Math.sin(yaw)],[1.25,.45,6],yaw);
-    }
-  }
-  const group=new T.Group(),train=[coach(true)],car=coach(false);
-  for(let i=0;i<6;i++) train.push(car.clone());
+  const group=new T.Group(),engine=coach(true),car=coach(false);
+  const train=[engine,...Array.from({length:5},()=>car.clone()),engine.clone()];
   const smoke=Array.from({length:14},()=>new T.Mesh(puff,vapor));
-  group.add(p.mesh(material),...train,...smoke);
+  group.add(...train,...smoke);
+  // Short groups let frustum culling skip distant sections of the viaduct.
+  const count=Math.ceil(railLength/13),span=railLength/count;
+  for(let start=0;start<count;start+=32){
+    const p=new Parts();
+    for(let i=start;i<Math.min(count,start+32);i++){
+      const {point,yaw,grade}=railPose((i+.5)*span);
+      const first=p.pieces.length;
+      block(p,0x82766a,[0,-2,0],[span+.55,2.1,7]);
+      for(const side of [-2,2]) block(p,metal,[0,-.2,side],[span+.45,.45,.45]);
+      for(let j=-2;j<=2;j++) block(p,0x563827,[j*span/5,-.75,0],[1.25,.45,6]);
+      for(let k=first;k<p.pieces.length;k++)
+        p.pieces[k].rotateZ(grade).rotateY(yaw).translate(point.x,point.y,point.z);
+      if(i%2===0 && roadDistance(point.x,point.z)>10){
+        const {x,y,z}=point;
+        block(p,0x726761,[x,y-82,z],[4,158,6],yaw);
+        block(p,0xb8a482,[x,y-4,z],[11,3,7],yaw);
+      }
+    }
+    group.add(p.mesh(material));
+  }
+  const platforms=new Parts();
+  stations.forEach((_,i)=>platform(platforms,i));
+  for(const d of [2,railLength-2]){
+    const {point:{x,y,z},yaw}=railPose(d);
+    block(platforms,metal,[x,y+1,z],[2,2,6],yaw);
+    block(platforms,red,[x,y+2.4,z],[2.4,1,7],yaw);
+  }
+  group.add(platforms.mesh(material));
   return {group,update(t:number){
+    const {distance}=trainAt(t);
     train.forEach((node,i)=>{
-      const {point,yaw}=pose(t*29-i*20);
+      const {point,yaw,grade}=railPose(distance+60-i*20);
       node.position.copy(point);
-      node.rotation.y=yaw;
+      node.rotation.set(0,yaw,grade,'YZX');
+      if(i===6) node.rotateY(Math.PI);
     });
     smoke.forEach((node,i)=>{
       const age=(i/14+t*.38)%1;
-      node.position.copy(pose(t*29+6-age*63).point);
+      const past=trainAt(Math.max(0,t-age/.38));
+      node.position.copy(railPose(past.distance+past.sign*66).point);
       node.position.y+=10+age*26;
       node.position.z+=age*age*12;
       node.scale.setScalar((2+age*6)*(1-age**5));
@@ -144,10 +193,10 @@ function zeppelin(){
     const m=rotor.mesh(material);
     m.position.set(x-7,-26,19*s);group.add(m);props.push(m);
   }
-  return {group,update(t:number){
-    const a=t*.047;
-    group.position.set(430*Math.sin(a),385+17*Math.sin(t*.22),300*Math.cos(a));
-    group.rotation.y=Math.atan2(300*Math.sin(a),430*Math.cos(a));
+  return {group,update(t:number,x:number,z:number){
+    const pose=airshipPose(x,z,t);
+    group.position.set(pose.x,pose.y,pose.z);
+    group.rotation.y=pose.yaw;
     for(const prop of props) prop.rotation.x=t*9;
   }};
 }
@@ -159,8 +208,8 @@ export class Transport {
   private sky=new T.Group();
   constructor(){ this.group.add(this.sky); }
   update(x:number,z:number,t:number){
-    const rail=railCenter(x,z);
-    const near=Math.hypot(x-rail.x,z-rail.z)<2300;
+    const rail=railOrigin(x,z);
+    const near=Math.hypot(x-rail.x+1000,z-rail.z-1150)<3400;
     if(near && !this.train){
       this.train=railway();
       this.group.add(this.train.group);
@@ -170,14 +219,13 @@ export class Transport {
       this.train.group.position.set(rail.x,0,rail.z);
       if(near) this.train.update(t);
     }
-    const sx=16000*Math.round((x-2860)/16000)+2860,sz=16000*Math.round((z-2060)/16000)+2060;
+    const {x:sx,z:sz}=airshipCenter(x,z);
     this.sky.visible=Math.hypot(x-sx,z-sz)<2300;
     if(!this.sky.visible) return;
     if(!this.ship){
       this.ship=zeppelin();
       this.sky.add(this.ship.group);
     }
-    this.sky.position.set(sx,0,sz);
-    this.ship.update(t);
+    this.ship.update(t,x,z);
   }
 }

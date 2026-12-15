@@ -7,9 +7,9 @@ const IN_FLIGHT = 2;
 const MOSAIC = Math.ceil(MAP_RANGE / MAP_TILE);
 
 const EMOJI: Record<MapIcon, string> = {
-  marsh:'🪷',spire:'🌿',chimneys:'🏜️',surf:'🌊',salt:'🐚',rail:'🚂',capital: '🏰', castle: '🏰', village: '🏡', tree: '🌳', volcano: '🌋', glass: '💎',
+  river:'🏮',marsh:'🪷',spire:'🌿',chimneys:'🏜️',surf:'🌊',salt:'🐚',rail:'🚂',capital: '🏰', castle: '🏰', village: '🏡', tree: '🌳', volcano: '🌋', glass: '💎',
 };
-const BIG: Record<MapIcon, number> = { marsh:1.3,spire:1.3,chimneys:1.3,surf:1.3,salt:1.3,rail:1.1,capital: 1.5, castle: 1.05, village: 0.85, tree: 0.95, volcano: 1.4, glass: 1.4 };
+const BIG: Record<MapIcon, number> = { river:1.35,marsh:1.3,spire:1.3,chimneys:1.3,surf:1.3,salt:1.3,rail:1.1,capital: 1.5, castle: 1.05, village: 0.85, tree: 0.95, volcano: 1.4, glass: 1.4 };
 
 /**
  * A round map that turns with the dragon, so up on the map is always straight

@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { hash01 } from './noise';
-import { craterDistance, CRATER_HEIGHT, volcanoCenter } from './volcanic';
+import { craterDistance, volcanoProfile, volcanoCenter } from './volcanic';
 
 // One reusable plume. The next volcano is always well beyond the fog.
 export class Eruption {
@@ -24,7 +24,9 @@ export class Eruption {
     this.group.visible=craterDistance(x,z)<1750;
     if(!this.group.visible) return;
     const center=volcanoCenter(x,z);
-    this.group.position.set(center.x,CRATER_HEIGHT,center.z);
+    const {height,vent}=volcanoProfile(center);
+    this.group.position.set(center.x,63+height-73,center.z);
+    this.group.scale.set(vent,height/365,vent);
     const p=this.p;
     for(let i=0;i<this.flames.count;i++) {
       const k=Math.floor(i/3), a=k*2.4, r=65*Math.sqrt(k/28);

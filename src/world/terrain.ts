@@ -1,4 +1,5 @@
-import { districtAt, districtHeight, trackAt } from './districts';
+import { railDistance, railHeight } from './railway';
+import { districtAt, districtHeight, riverBridges } from './districts';
 import { rockFloor } from './outcrops';
 import { gardenAt, gardenHeight, wildZone } from './regions';
 import { landmarkAt } from './landmarks';
@@ -74,9 +75,9 @@ function naturalHeight(x: number, z: number): number {
   scratch.plateau = plateau;
   base = softCap(cut);
   const lake = smoothstep(1,0.64,Math.hypot((x-380)/118,(z-42)/115));
-  const track=trackAt(x,z);
-  if(track<2.2) base+=(29+5*hills-base)*smoothstep(2.2,1.1,track);
-  if(districtAt(x,z) || track<2.2) scratch.granite=scratch.dome=0;
+  const track=railDistance(x,z);
+  if(track<110) base-=Math.max(0,base-(railHeight(z)-15))*smoothstep(110,32,track);
+  if(districtAt(x,z) || track<32) scratch.granite=scratch.dome=0;
   return districtHeight(x,z,gardenHeight(x,z,volcanicHeight(x,z,base-(base+15)*lake)));
 }
 
@@ -151,8 +152,9 @@ export function heightAt(x: number, z: number): number {
 }
 
 export function forestAt(x: number, z: number): number {
-  if((districtAt(x,z)?.weight??0)>0.45 || Math.abs(trackAt(x,z)-1)<0.085 || heatAt(x,z)>0 || gardenAt(x,z)>0.32) return 0;
+  if((districtAt(x,z)?.weight??0)>0.45 || railDistance(x,z)<32 || heatAt(x,z)>0 || gardenAt(x,z)>0.32) return 0;
   const village = villageAt(x,z);
+  if(village && Math.abs(x-village.x)<50 && Math.abs(z-village.z)<144) return 0;
   const fields = village ? smoothstep(122,158,Math.hypot(x-village.x,z-village.z)) : 1;
   const c = castleAt(x, z);
   const radius = c && isCapital(c) ? 360 : 65;
@@ -174,7 +176,16 @@ export function canopyAt(x: number, z: number, h: number): number {
 }
 
 export function flightFloor(x: number, z: number): number {
-  const floor=rockFloor(x,z,Math.max(surfaceFloor(x,z),59*smoothstep(0.32,0.055,Math.abs(trackAt(x,z)-1)),12*smoothstep(55,15,roadDistance(x,z))));
+  let floor=rockFloor(x,z,Math.max(surfaceFloor(x,z),(railHeight(z)+18)*smoothstep(105,32,railDistance(x,z)),12*smoothstep(55,15,roadDistance(x,z))));
+  const district=districtAt(x,z);
+  if(district?.zone.kind==='river' && Math.abs(district.dx)<150){
+    // Sheltered boats and quay lanterns sit below the bridge approaches.
+    floor=Math.max(floor,17*smoothstep(150,110,Math.abs(district.dx))*smoothstep(700,600,Math.abs(district.dz)));
+    for(const bridge of riverBridges(district.zone)){
+      const rise=32*smoothstep(95,22,Math.abs(district.dz-bridge.z));
+      floor=Math.max(floor,rise*smoothstep(120,87,Math.abs(district.dx-bridge.x)));
+    }
+  }
   const site=landmarkAt(x,z);
   if(!site || site.kind==='balloons' || site.kind==='flowers' || site.kind==='mushrooms' || site.kind==='waterfall') return floor;
   const d=Math.hypot(site.x-x,site.z-z);

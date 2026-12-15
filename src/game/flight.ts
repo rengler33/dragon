@@ -2,7 +2,7 @@
  * The flight model. Pure maths with no rendering, so it can be unit tested and
  * soak tested with random input.
  *
- * Design rule: the player cannot fail. The dragon always flies forward, levels
+ * Design rule: the player cannot fail. The dragon cruises unless hovering, levels
  * out when the stick is released, steers itself over terrain it would hit, and
  * as a last resort slides along the ground instead of crashing.
  *
@@ -18,6 +18,7 @@ export interface FlightInput {
   /** 0 to 1. */
   boost: number;
   fastTravel?: boolean;
+  hover?: boolean;
 }
 
 export interface FlightState {
@@ -84,23 +85,41 @@ function approach(rate: number, dt: number): number {
 }
 
 /** Advance the flight by dt seconds. Long frames are split into small steps. */
-export function stepFlight(s: FlightState, input: FlightInput, dt: number, groundAt: GroundFn, move?: MotionFn): void {
+export function stepFlight(s: FlightState, input: FlightInput, dt: number, groundAt: GroundFn, move?: MotionFn,
+  contact?: (state: FlightState, elapsed: number, step: number) => void): void {
+  let elapsed=0;
   let remaining = clamp(finiteOr(dt, 0), 0, FLIGHT.maxFrame);
   const clean: FlightInput = {
     steerX: clamp(finiteOr(input.steerX, 0), -1, 1),
     steerY: clamp(finiteOr(input.steerY, 0), -1, 1),
     fastTravel: input.fastTravel,
+    hover: input.hover,
     boost: clamp(finiteOr(input.boost, 0), 0, 1),
   };
   while (remaining > 1e-9) {
     // Keep obstacle checks about a metre apart even at travel speed.
-    const h = Math.min(remaining, FLIGHT.maxStep, 1 / s.speed);
+    const h = Math.min(remaining, FLIGHT.maxStep, 1 / Math.max(1,s.speed));
     substep(s, clean, h, groundAt, move);
+    elapsed+=h;
+    contact?.(s,elapsed,h*s.speed);
     remaining -= h;
   }
 }
 
 function substep(s: FlightState, input: FlightInput, dt: number, groundAt: GroundFn, move?: MotionFn): void {
+  if (input.hover) {
+    // Stop at the chosen spot, even during a dive. Allow looking around
+    // without banking, and keep running moving-obstacle contacts outside.
+    s.speed = 0;
+    s.pitch *= Math.exp(-5 * dt);
+    s.roll *= Math.exp(-5 * dt);
+    s.yawRate = 0;
+    s.scraping = false;
+    s.y = Math.max(s.y, groundAt(s.x,s.z) + FLIGHT.minClearance);
+    s.yaw -= input.steerX * FLIGHT.maxYawRate * dt;
+    s.yaw = Math.atan2(Math.sin(s.yaw), Math.cos(s.yaw));
+    return;
+  }
   // Turning. Steering right turns toward +X when facing -Z, which is negative yaw.
   const targetYawRate = -input.steerX * FLIGHT.maxYawRate;
   s.yawRate += (targetYawRate - s.yawRate) * approach(FLIGHT.yawResponse, dt);

@@ -1,4 +1,5 @@
-import { districtAt, trackAt } from './districts';
+import { railDistance } from './railway';
+import { districtAt } from './districts';
 import { landmarkAt } from './landmarks';
 import { hash01, smoothstep } from './noise';
 import { regionAt } from './regions';
@@ -13,7 +14,7 @@ function formation(i:number,j:number) {
   const rand=(k:number)=>hash01(i,j,WORLD_SEED+11430+k);
   const x=i*ROCK_CELL+40+48*rand(0),z=j*ROCK_CELL+40+48*rand(1);
   const zone=regionAt(x,z);
-  if(districtAt(x,z)||Math.abs(trackAt(x,z)-1)<0.21||zone==='glass'||roadDistance(x,z)<48||villageAt(x,z)) return null;
+  if(districtAt(x,z)||railDistance(x,z)<65||zone==='glass'||roadDistance(x,z)<48||villageAt(x,z)) return null;
   const c=castleAt(x,z);
   if(c && Math.hypot(x-c.x,z-c.z)<(isCapital(c)?395:115)) return null;
   const site=landmarkAt(x,z);

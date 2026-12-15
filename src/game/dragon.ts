@@ -199,6 +199,7 @@ export class Dragon {
   private face: T.Mesh;
   readonly rider?: Rider;
   private time = 0;
+  private hover = 0;
   private phase = 0;
 
   constructor(readonly breed: Breed, mounted = true) {
@@ -285,17 +286,17 @@ export class Dragon {
   animate(dt: number, climb = 0, turn = 0, boost = 0, preview = false) {
     this.time += dt;
     const river = this.breed.family === 'river';
-    this.phase += dt * ((this.breed.family === 'puff' ? 4.8 : 3.1) + boost * 2 + climb);
+    this.phase += dt * ((this.breed.family === 'puff' ? 4.8 : 3.1) + boost * 2 + climb + this.hover * 1.9);
     // In the chooser the wings glide below the rider's face.
     const lift = preview ? 0.045 : 0.19;
-    const amplitude = preview ? 0.19 : 0.39 + climb * 0.16 + boost * 0.1;
+    const amplitude = preview ? 0.19 : 0.39 + climb * 0.16 + boost * 0.1 + this.hover * 0.18;
     this.wings.forEach((w, i) => {
       w.morphTargetInfluences![0] = -Math.cos(this.phase) * 0.66;
       w.rotation.z = (i ? 1 : -1) * (lift + Math.sin(this.phase) * amplitude);
       w.rotation.y = (i ? -1 : 1) * 0.09 * Math.cos(this.phase);
     });
     this.rider?.pose(this.time,turn,boost);
-    this.body.position.y = -Math.cos(this.phase) * 0.17;
+    this.body.position.y = -Math.cos(this.phase) * (0.17 + this.hover * 0.13);
     this.face.rotation.y = -turn * 0.26 + Math.sin(this.time * 1.8) * 0.07;
     this.face.rotation.x = Math.sin(this.phase - 1) * 0.09;
     this.tail.forEach((joint, i) => {
@@ -306,7 +307,8 @@ export class Dragon {
 
   update(dt: number, s: FlightState) {
     this.group.position.set(s.x, s.y, s.z);
-    this.group.rotation.set(s.pitch, s.yaw, s.roll, 'YXZ');
+    this.hover = T.MathUtils.damp(this.hover, Math.max(0,1-s.speed/FLIGHT.cruiseSpeed), 6, dt);
+    this.group.rotation.set(s.pitch + this.hover * 0.16, s.yaw, s.roll, 'YXZ');
     this.animate(dt, s.pitch / FLIGHT.maxPitch, s.yawRate / FLIGHT.maxYawRate,
       T.MathUtils.clamp((s.speed - FLIGHT.cruiseSpeed) / (FLIGHT.boostSpeed - FLIGHT.cruiseSpeed), 0, 1.3));
     // Shadow sits on the ground under the dragon, tilted to the slope.

@@ -31,7 +31,9 @@ it('keeps a variety of discoveries with breathing room across 81 regions',()=>{
   }
   expect(added).toBeGreaterThan(100);
   expect(added+existing).toBeLessThan(1000);
-  expect(types.size).toBe(20);
+  // Pagodas now belong to river towns exclusively.
+  expect(types.has('pagoda')).toBe(false);
+  expect(types.size).toBe(19);
   expect(types.has('dwelling') && types.has('waterfall')).toBe(true);
   expect(groves).toBeGreaterThan(3);
   expect(groves).toBeLessThan(13);

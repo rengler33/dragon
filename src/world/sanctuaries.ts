@@ -1,8 +1,11 @@
-import { layout,rand } from './districtLayout';
+import { riverTown } from './riverTown';
+import { palace, highBridge } from './elven';
+import { hash01 } from './noise';
+import { chimneySeed,crossings,layout,rand } from './districtLayout';
 import * as T from 'three';
 import { Parts } from '../game/parts';
 import type { Point } from '../game/dragonSurfaces';
-import { districts, type District } from './districts';
+import { districts, nearestDistrict, type District } from './districts';
 import { groundAt } from './terrain';
 
 
@@ -42,46 +45,6 @@ function lilies(){
     }
     p.add(gold,[x,2.2,z],[1.3,.87,1.3],[0,0,0],rock);
   }
-  return p.mesh(mat);
-}
-
-function palace(){
-  const p=new Parts();
-  for(let j=0;j<3;j++){
-    const h=72+j*51,r=33-6*j;
-    p.rod(ivory,[0,h-14,0],[0,h,0],r*.47,r);
-    p.rod(gold,[0,h,0],[0,h+2,0],r+1,r+1);
-    for(let i=0;i<10;i++){
-      const a=i*tau/10;
-      p.rod(ivory,polar(a,r*.85,h),polar(a,r*.72,h+28),1.9,1.1);
-      p.rod(ivory,polar(a,r*.72,h+28),polar(a+.31,r*.71,h+43),1.4,.85);
-      p.rod(ivory,polar(a,r*.72,h+28),polar(a-.31,r*.71,h+43),1.4,.85);
-      p.add(0x118083,polar(a,r*.55,h+45),[r*.31,4,r*.75],[.52,a,0],bud);
-    }
-  }
-  p.rod(0xf7dfae,[0,-45,0],[0,173,0],18,8);
-  p.rod(0x176775,[0,209,0],[0,273,0],22,.4);
-  p.add(gold,[0,274,0],[3,7,3],[0,0,0],bud);
-  for(let i=0;i<8;i++){
-    const a=i*tau/8;
-    p.rod(ivory,polar(a,45,-30),polar(a+.45,8,69),6,2);
-    p.rod(gold,polar(a,20,210),[0,270,0],1.1,.36);
-  }
-  return p.mesh(mat);
-}
-
-function highBridge(){
-  const p=new Parts();
-  for(let i=-16;i<16;i++){
-    const h=(x:number)=>244-83*(x/16)**2;
-    for(const side of [-1,1]){
-      const z=side*7;
-      p.rod(ivory,[i*12,h(i),z],[(i+1)*12,h(i+1),z],3.5);
-      p.rod(gold,[i*12,251,z],[(i+1)*12,251,z],1);
-      p.rod(ivory,[i*12,h(i),z],[i*12,251,z],.95);
-    }
-  }
-  p.add(0xf2dcaf,[0,245,0],[392,4,17],[0,0,0],new T.BoxGeometry());
   return p.mesh(mat);
 }
 
@@ -145,10 +108,11 @@ function breaker(seed:number){
   return p.mesh(mat);
 }
 
-function saltSpiral(){
+function saltSpiral(zone:District){
   const p=new Parts();
   for(let i=0;i<226;i++){
-    const a=i*.085,r=12+i*.99,h=4+rand(i)*3;
+    const a=i*.085*zone.stretch+zone.phase;
+    const r=12+i*.99*(zone.seed?1+.17*Math.cos(5*a+zone.phase):1),h=4+rand(i)*3;
     p.add(i%4?0xffefe5:0xf4c9c9,polar(a,r,0),[16,h,9],[0,a,0],rock);
     if(i%16===0){
       const [x,,z]=polar(a,r,0);
@@ -164,6 +128,7 @@ function saltSpiral(){
 
 function build(zone:District){
   const group=new T.Group();
+  const roll=(i:number,k=0)=>hash01(i,k,9123^zone.seed);
   function place(template:T.Mesh,x:number,z:number,s=1,yaw=0,y=groundAt(zone.x+x,zone.z+z)){
     const m=template.clone();
     m.position.set(x,y,z);m.rotation.y=yaw;m.scale.setScalar(s);
@@ -171,53 +136,73 @@ function build(zone:District){
   }
   const particles=new T.BufferGeometry(),points=[];
   const marsh=zone.kind==='marsh';
-  for(let i=0;i<1800;i++)points.push(1600*rand(i)-800,rand(i,14)*(marsh?57:220),1600*rand(i,18)-800);
+  for(let i=0;i<1800;i++)points.push(1600*roll(i)-800,roll(i,14)*(marsh?57:220),1600*roll(i,18)-800);
   particles.setAttribute('position',new T.Float32BufferAttribute(points,3));
   const sparks=new T.Points(particles,new T.PointsMaterial({size:marsh?2.6:1.9,color:marsh?0xffec67:0xfffee0,transparent:true,opacity:.78,depthWrite:false}));
   if(marsh||zone.kind==='spire'||zone.kind==='salt')group.add(sparks);
   const waves:T.Mesh[]=[];
-  if(marsh){
+  if(zone.kind==='river'){
+    riverTown(group,zone);
+  }else if(marsh){
     const tree=cypress(),flowers=lilies();
     for(const item of layout(zone))
       place(item.kind==='lily'?flowers:tree,item.x,item.z,item.scale,item.yaw,item.y);
   }else if(zone.kind==='spire'){
-    const tower=palace(),bridge=highBridge();
+    const towers=[0,1,2].map(palace),bridge=highBridge();
     const trees=new Parts();
     trees.rod(0x674230,[0,-8,0],[0,64,0],5,1);
+    const leaves=[[0xe29c28,0xf5be4b],[0xb84042,0xf68348],[0xeb97ae,0xffd9b8],[0x317452,0x91bd5d]][zone.seed%4];
     for(let j=0;j<11;j++){
       const a=j*2.4,h=35+3*j;
       trees.rod(0x6e4932,[0,h-20,0],polar(a,20,h),2.4,1);
-      trees.add(j%2?0xe29c28:0xf5be4b,polar(a,18,h),[24,10,20],[0,a,0],rock);
+      trees.add(leaves[1-j%2],polar(a,18,h),[24,10,20],[0,a,0],rock);
     }
     const wood=trees.mesh(mat);
-    for(const z of [-385,330]) place(bridge,0,z,1,0,0);
+    for(const {z,half} of crossings(zone)) place(bridge,0,z,1,0,0).scale.x=half/192;
     for(const item of layout(zone))
-      place(item.kind==='tower'?tower:wood,item.x,item.z,item.scale,item.yaw,item.y);
+      place(item.kind==='tower'?towers[item.variant]:wood,item.x,item.z,item.scale,item.yaw,item.y);
   }else if(zone.kind==='chimneys'){
-    const pillars=Array.from({length:10},(_,i)=>chimney(i+1));
+    const pillars=Array.from({length:10},(_,i)=>chimney(chimneySeed(zone,i)));
     for(const item of layout(zone)){
       const i=item.variant;
       const pillar=place(pillars[i%10],item.x,item.z,item.scale,item.yaw,item.y);
-      pillar.scale.x*=.59+rand(i,26)*.68;
-      pillar.scale.y*=.72+rand(i,72)*.68;
+      pillar.scale.x*=.59+roll(i,26)*.68;
+      pillar.scale.y*=.72+roll(i,72)*.68;
     }
   }else if(zone.kind==='surf'){
-    const wave=breaker(1);
-    for(const side of [-1,1])for(let i=0;i<3;i++){
-      const m=place(wave,side*(145+50*i),410-i*425,.84+.12*i,side<0?Math.PI:0,0);
-      waves.push(m);
+    const wave=breaker(1+zone.phase);
+    const count=zone.seed ? 2+Math.floor(roll(1,83)*3) : 3;
+    for(const side of [-1,1])for(let i=0;i<count;i++){
+      const u=i/(count-1);
+      const x=zone.seed ? 175+roll(i,side)*103 : 145+50*i;
+      const z=zone.seed ? (390-780*u)+(roll(i,side+5)-.5)*95 : 410-i*425;
+      const scale=zone.seed ? .72+roll(i,side+8)*.45 : .84+.12*i;
+      const yaw=(side<0?Math.PI:0)+(zone.seed?(roll(i,side+10)-.5)*.42:0);
+      waves.push(place(wave,side*x,z,scale,yaw,0));
     }
   }else{
-    const spiral=saltSpiral();
-    place(spiral,0,0,1.55,0,0);
-    for(let i=0;i<5;i++){
-      const [x,,z]=polar(i*tau/5,569,0);
-      place(spiral,x,z,.48,i,2);
+    const spiral=saltSpiral(zone);
+    place(spiral,0,0,zone.seed?1.05+.42*roll(0,90):1.55,zone.phase,0);
+    const count=zone.seed?3+Math.floor(roll(0,91)*5):5;
+    for(let i=0;i<count;i++){
+      const [x,,z]=polar(i*tau/count+zone.phase,zone.seed?510+roll(i,92)*165:569,0);
+      place(spiral,x,z,zone.seed?.34+.34*roll(i,93):.48,i,zone.seed?groundAt(zone.x+x,zone.z+z):2);
     }
   }
-  return {group,update(t:number){
+  // Clones share geometry within one site. Release each buffer once when
+  // replacing the site; the common architecture materials stay alive.
+  function dispose(){
+    const geometries=new Set<T.BufferGeometry>();
+    for(const node of group.children){
+      if(node instanceof T.InstancedMesh) node.dispose();
+      if(node instanceof T.Mesh || node instanceof T.Points) geometries.add(node.geometry);
+    }
+    for(const g of geometries) g.dispose();
+    sparks.material.dispose();
+  }
+  return {group,dispose,update(t:number){
     sparks.position.y=4*Math.sin(t*.6);sparks.rotation.y=.008*t;
-    waves.forEach((m,i)=>{m.scale.y=(.92+.1*Math.sin(t*1.34+i))*m.scale.x;});
+    waves.forEach((m,i)=>{m.scale.y=(.92+.1*Math.sin(t*1.34*zone.stretch+i+zone.phase))*m.scale.x;});
   }};
 }
 
@@ -226,14 +211,19 @@ export class Sanctuaries {
   private sites=new Map<District,ReturnType<typeof build>>();
   update(x:number,z:number,t:number){
     for(const zone of districts){
-      const cx=zone.x+16000*Math.round((x-zone.x)/16000),cz=zone.z+16000*Math.round((z-zone.z)/16000);
+      const current=nearestDistrict(zone,x,z);
+      const {x:cx,z:cz}=current;
       let site=this.sites.get(zone);
       if(Math.hypot(x-cx,z-cz)>2650){
         if(site)site.group.visible=false;
         continue;
       }
-      if(!site){
-        site=build(zone);
+      if(!site || site.group.position.x!==cx || site.group.position.z!==cz){
+        if(site){
+          this.group.remove(site.group);
+          site.dispose();
+        }
+        site=build(current);
         this.sites.set(zone,site);
         this.group.add(site.group);
       }

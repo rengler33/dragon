@@ -1,4 +1,5 @@
-import { districtAt, trackAt } from './districts';
+import { railDistance } from './railway';
+import { districtAt } from './districts';
 import { regionAt } from './regions';
 import { hash01 } from './noise';
 import { roadDistance } from './roads';
@@ -6,16 +7,16 @@ import { castleAt, heightAt, isCapital, land, villageAt, WORLD_SEED } from './te
 import { craterDistance } from './volcanic';
 import { treeAt } from './wonders';
 
-const meadow = ['mushrooms','balloons','flowers','stones','crystals','pagoda'] as const;
+const meadow = ['mushrooms','balloons','flowers','stones','crystals',null] as const;
 const ruins=['abbey','watchtower','aqueduct','gatehouse'] as const;
-const heights = {arch:135,abbey:37,watchtower:49,aqueduct:29,gatehouse:35,colonnade:24,mushrooms:1.3,balloons:0,flowers:1.7,stones:15,crystals:23,pagoda:70,
+const heights = {arch:135,abbey:37,watchtower:49,aqueduct:29,gatehouse:35,colonnade:24,mushrooms:1.3,balloons:0,flowers:1.7,stones:15,crystals:23,
   camp:29,dwelling:0,waterfall:0,pyramid:60,snowfolk:46,basalt:64,vent:65,beacon:65};
 
 function choose(cx:number,cz:number) {
   const rand=(k:number)=>hash01(cx,cz,WORLD_SEED+8910+k);
   if(rand(0)>0.32) return null;
   const x=(cx+0.39+rand(1)*0.22)*256, z=(cz+0.39+rand(2)*0.22)*256;
-  if(districtAt(x,z) || trackAt(x,z)<1.4 || Math.hypot(x,z-375)<290 || roadDistance(x,z)<85 || villageAt(x,z)) return null;
+  if(districtAt(x,z) || railDistance(x,z)<115 || Math.hypot(x,z-375)<290 || roadDistance(x,z)<85 || villageAt(x,z)) return null;
   const c=castleAt(x,z);
   if(c && Math.hypot(x-c.x,z-c.z)<(isCapital(c)?440:195)) return null;
   const tree=treeAt(x,z);
@@ -50,7 +51,9 @@ function choose(cx:number,cz:number) {
   if(zone!=='volcano' && rise>=46 && steep.y<430 && (zone!=='desert'||steep.cut>20) && rand(10)<0.24)
     return {kind:'waterfall' as const,x:steep.x,y:steep.y,z:steep.z,top:steep.y,seed:Math.floor(rand(5)*65536)};
   if(!level) return null;
-  let kind:keyof typeof heights=meadow[Math.floor(rand(3)*meadow.length)];
+  // Leave the former pagoda sites open without reshuffling other landmarks.
+  const pick=Math.floor(rand(3)*meadow.length);
+  let kind:keyof typeof heights|null=meadow[pick];
   if(zone==='volcano') kind=rand(4)<0.64?'vent':'basalt';
   else if(zone==='desert') {
     kind=rand(4)<0.63?'pyramid':rand(7)<0.5?'colonnade':'aqueduct';
@@ -62,6 +65,7 @@ function choose(cx:number,cz:number) {
   }
   else if(zone==='alpine') kind=rand(4)<0.54?'snowfolk':'crystals';
   else if(y<9) kind='beacon';
+  else if(!kind) return null;
   if(kind==='stones' && rand(6)>0.045) kind=ruins[Math.floor(rand(7)*ruins.length)];
   // Leave natural ground cover intact. Thin the conspicuous silhouettes,
   // especially around the capital and in the air.

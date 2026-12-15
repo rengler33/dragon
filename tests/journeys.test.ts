@@ -1,8 +1,10 @@
+import { railDistance,railLength,railPose,stations,trainAt,roundTrip } from '../src/world/railway';
+import { castleAt,villageAt } from '../src/world/terrain';
 import { it, expect } from 'vitest';
 import { restore } from '../src/game/resume';
 import { createFlightState,stepFlight } from '../src/game/flight';
 import { caveAt, caveBend,caveDepth } from '../src/world/discoveries';
-import { districtAt,districts,trackAt } from '../src/world/districts';
+import { districtAt,districts } from '../src/world/districts';
 import { flightFloor,groundAt } from '../src/world/terrain';
 import { skirtIslands } from '../src/world/islands';
 import { landmarkAt } from '../src/world/landmarks';
@@ -45,7 +47,7 @@ it('leaves a passage under the mountain arch and raises rainbow clouds',()=>{
   expect(w.y-groundAt(w.x,w.z)).toBeGreaterThan(210);
 });
 
-it('places all five repeatable regions on the map with no generic landmarks in the middle',()=>{
+it('places all repeatable regions on the map with no generic landmarks in the middle',()=>{
   for(const zone of districts){
     expect(districtAt(zone.x-16000,zone.z+16000)?.zone.kind).toBe(zone.kind);
     expect(landmarkAt(zone.x,zone.z)).toBeNull();
@@ -55,10 +57,30 @@ it('places all five repeatable regions on the map with no generic landmarks in t
 });
 
 it('keeps the train above terrain and the low flying path above the train',()=>{
-  for(let a=0;a<6.29;a+=.1){
-    const x=-2450+465*Math.sin(a),z=1500+308*Math.cos(a);
-    expect(trackAt(x,z)).toBeCloseTo(1);
-    expect(groundAt(x,z)).toBeLessThan(40);
-    expect(flightFloor(x,z)).toBeGreaterThan(54);
+  for(let d=0;d<railLength;d+=8){
+    const {x,y,z}=railPose(d).point;
+    expect(railDistance(x,z)).toBeLessThan(.2);
+    expect(groundAt(x,z)).toBeLessThan(y-5);
+    expect(flightFloor(x,z)).toBeGreaterThan(y+12);
   }
+});
+
+it('serves the capital, two villages and the hill keep in both directions',()=>{
+  const sites=[castleAt(0,0),villageAt(-640,367),villageAt(-702,2342),castleAt(-1917,2442)];
+  stations.forEach(({x,z},i)=>{
+    const site=sites[i]!;
+    expect(Math.hypot(site.x-x,site.z-z)).toBeLessThan(i===0?410:250);
+    expect(mapFeatures(Math.floor(x/MAP_TILE),Math.floor(z/MAP_TILE))).toContainEqual({icon:'rail',x,z});
+  });
+  const visits:number[]=[];
+  let previous=trainAt(0).distance;
+  for(let t=0;t<=roundTrip;t+=.25){
+    const {distance}=trainAt(t);
+    expect(Math.abs(distance-previous)).toBeLessThanOrEqual(8.26);
+    const index=stations.findIndex(s=>s.distance===distance);
+    if(index>=0 && visits.at(-1)!==index) visits.push(index);
+    previous=distance;
+  }
+  expect(visits).toEqual([0,1,2,3,2,1]);
+  expect(trainAt(roundTrip)).toEqual(trainAt(0));
 });

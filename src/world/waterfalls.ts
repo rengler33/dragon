@@ -1,3 +1,4 @@
+import { districtAt } from './districts';
 import * as THREE from 'three';
 import { CHUNK_SEGMENTS, CHUNK_SIZE } from './chunkData';
 import { caveAt,caveDepth } from './discoveries';
@@ -150,6 +151,16 @@ export function waterfallGeometry(cx: number, cz: number): THREE.BufferGeometry 
   const x = cx * CHUNK_SIZE, z = cz * CHUNK_SIZE;
   const owns = (p: { x: number; z: number }) => Math.floor(p.x / CHUNK_SIZE) === cx && Math.floor(p.z / CHUNK_SIZE) === cz;
   const ribbons = new Ribbons();
+  // Feed cascades from the actual valley slopes. Each source belongs to
+  // one chunk, even if the water flows across several chunk boundaries.
+  const zone=districtAt(x+CHUNK_SIZE/2,z+CHUNK_SIZE/2)?.zone;
+  if(zone?.kind==='spire' && zone.seed){
+    for(let i=0;i<8;i++){
+      const source={x:zone.x+(i%2?1:-1)*(220+hash01(i,1,zone.seed)*170),
+        z:zone.z-640+i*175+hash01(i,2,zone.seed)*95,seed:zone.seed+i};
+      if(owns(source)) cascade(ribbons,source,x,z);
+    }
+  }
   for (const rock of islandsAt(x, z)) {
     if (!owns(rock) || rock.seed % 2) continue;
     const r = rock.radius;

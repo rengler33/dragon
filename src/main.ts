@@ -1,3 +1,5 @@
+import { arrive } from './game/destinations';
+import { avoidAirship } from './world/airship';
 import { Sanctuaries } from "./world/sanctuaries";
 import { districtAt } from "./world/districts";
 import { Transport } from "./world/transport";
@@ -92,7 +94,7 @@ const magic = new Magic();
 const sanctuaries=new Sanctuaries();
 scene.add(sanctuaries.group);
 const ocean=new THREE.Color(0x3f9fd8);
-const waters={marsh:new THREE.Color(0x33756c),surf:new THREE.Color(0x175da4),salt:new THREE.Color(0xeb83a0),spire:ocean,chimneys:ocean};
+const waters={river:new THREE.Color(0x359d98),marsh:new THREE.Color(0x33756c),surf:new THREE.Color(0x175da4),salt:new THREE.Color(0xeb83a0),spire:ocean,chimneys:ocean};
 const transport=new Transport();
 scene.add(transport.group);
 scene.add(chunks.group, flocks.group, flyby.group, magic.group);
@@ -111,14 +113,34 @@ const saved=resume(params);
 const state = saved?.state ?? createFlightState(startX,startY,startZ,startCoordinate('yaw')*Math.PI/180);
 let dragon = new Dragon(roster[lastChoice()]);
 scene.add(dragon.group, dragon.shadow);
-const chooser = new Chooser(index => {
+let chase = new ChaseCamera(camera, state);
+const chooser = new Chooser((index, destination) => {
+  if (destination) {
+    Object.assign(state, arrive(destination));
+    camera.fov = 60;
+    camera.updateProjectionMatrix();
+    chase = new ChaseCamera(camera, state);
+    chunks.prime(state.x, state.z, 3);
+    last = performance.now();
+  }
   scene.remove(dragon.group, dragon.shadow);
   dragon.dispose();
   dragon = new Dragon(roster[index]);
   scene.add(dragon.group, dragon.shadow);
 });
-const chase = new ChaseCamera(camera, state);
-const input = new Input(canvas);
+
+// Pick the current animated dragon, including its wings. Give small fingers
+// a little extra room around the saddle on narrow screens.
+const pointerRay = new THREE.Raycaster();
+const input = new Input(canvas,(x,y)=>{
+  const rect=canvas.getBoundingClientRect();
+  const pointer=new THREE.Vector2(2*(x-rect.left)/rect.width-1,1-2*(y-rect.top)/rect.height);
+  const saddle=dragon.group.position.clone().project(camera);
+  const padding=Math.max(32,Math.min(rect.width,rect.height)*0.1);
+  if(Math.hypot((pointer.x-saddle.x)*rect.width/2,(pointer.y-saddle.y)*rect.height/2)<padding) return true;
+  pointerRay.setFromCamera(pointer,camera);
+  return pointerRay.intersectObject(dragon.group,true).length>0;
+});
 const minimap = new Minimap();
 
 function resize(): void {
@@ -156,10 +178,14 @@ function frame(now: number): void {
     chooser.render(renderer, dt);
     return;
   }
-  stepFlight(state, input.poll(), dt, flightFloor, skirtIslands);
+  const controls=input.poll();
+  stepFlight(state, controls, dt, flightFloor, skirtIslands, (s,elapsed,step)=>{
+    avoidAirship(s,worldTime+elapsed,step,flightFloor);
+  });
   dragon.update(dt, state);
   const family = dragon.breed.family;
   chase.update(dt, state, flightFloor, family === 'river' ? 9 : family === 'wyvern' ? 4 : 2);
+  avoidAirship(camera.position,worldTime+dt,0);
   chunks.update(state.x, state.z, 4);
   worldTime += dt;
   chunks.animate(worldTime);
@@ -186,7 +212,7 @@ function frame(now: number): void {
       `fps ${fps.toFixed(0)}  calls ${renderer.info.render.calls}  tris ${(renderer.info.render.triangles / 1000).toFixed(0)}k\n` +
       `pos ${state.x.toFixed(0)}, ${state.y.toFixed(0)}, ${state.z.toFixed(0)}  alt ${(state.y - groundAt(state.x, state.z)).toFixed(0)}\n` +
       `speed ${state.speed.toFixed(0)}  chunks ${chunks.loadedCount} (+${chunks.pendingCount})  input ${input.source}` +
-      (state.scraping ? '  SCRAPING' : '');
+      (controls.hover ? '  HOVER' : '') + (state.scraping ? '  SCRAPING' : '');
   }
 }
 renderer.setAnimationLoop(frame);
