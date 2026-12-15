@@ -1,0 +1,174 @@
+import { GlassGarden } from "./world/glassGarden";
+import { Weather } from './world/weather';
+import { Magic } from './world/magic';
+import { Flyby } from './game/flyby';
+import { Flocks } from './world/flocks';
+import { skirtIslands } from './world/islands';
+import * as THREE from 'three';
+import { ChaseCamera } from './game/camera';
+import { Chooser, lastChoice } from './game/chooser';
+import { roster } from './game/roster';
+import { Dragon } from './game/dragon';
+import { createFlightState, FLIGHT, stepFlight } from './game/flight';
+import { Input } from './game/input';
+import { ChunkManager, VIEW_DISTANCE } from './world/chunks';
+import { flightFloor, groundAt, WATER_LEVEL } from './world/terrain';
+
+const params = new URLSearchParams(location.search);
+const debug = params.has('debug');
+
+const canvas = document.getElementById('game') as HTMLCanvasElement;
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+const HORIZON = new THREE.Color(0xcfeaf7);
+const ZENITH = new THREE.Color(0x4f9fe6);
+
+const scene = new THREE.Scene();
+scene.background = HORIZON;
+scene.fog = new THREE.Fog(HORIZON, VIEW_DISTANCE * 0.13, VIEW_DISTANCE);
+
+const weather = new Weather(HORIZON,ZENITH,scene.fog,VIEW_DISTANCE);
+scene.add(weather.precipitation);
+const garden=new GlassGarden(scene.fog);
+scene.add(garden.group);
+
+const camera = new THREE.PerspectiveCamera(60, 1, 0.5, VIEW_DISTANCE * 1.6);
+
+scene.add(new THREE.HemisphereLight(0xdff1ff, 0x6f8f5a, 1.5));
+const sun = new THREE.DirectionalLight(0xfff2d6, 2.2);
+sun.position.set(0.5, 1, 0.35);
+scene.add(sun);
+
+// Sky dome: a vertical gradient that follows the camera.
+const sky = new THREE.Mesh(
+  new THREE.SphereGeometry(1, 24, 12),
+  new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    depthTest: false,
+    fog: false,
+    uniforms: { horizon: { value: HORIZON }, zenith: { value: ZENITH } },
+    vertexShader: /* glsl */ `
+      varying float vUp;
+      void main() {
+        vUp = normalize(position).y;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform vec3 horizon;
+      uniform vec3 zenith;
+      varying float vUp;
+      void main() {
+        float t = pow(clamp(vUp, 0.0, 1.0), 0.6);
+        gl_FragColor = vec4(mix(horizon, zenith, t), 1.0);
+        #include <colorspace_fragment>
+      }`,
+  }),
+);
+sky.scale.setScalar(VIEW_DISTANCE * 1.4);
+sky.renderOrder = -10;
+sky.frustumCulled = false;
+scene.add(sky);
+
+// Water: one big flat sheet that follows the player.
+const water = new THREE.Mesh(
+  new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+  new THREE.MeshLambertMaterial({ color: 0x3f9fd8, transparent: true, opacity: 0.82 }),
+);
+water.scale.setScalar(VIEW_DISTANCE * 2.4);
+water.renderOrder = 0;
+scene.add(water);
+
+const chunks = new ChunkManager();
+const flocks = new Flocks();
+const flyby = new Flyby();
+const magic = new Magic();
+scene.add(chunks.group, flocks.group, flyby.group, magic.group);
+
+function startCoordinate(key: string) {
+  const value = Number(params.get(key));
+  return Number.isSafeInteger(Math.trunc(value)) ? value : 0;
+}
+const startX = startCoordinate('x');
+const homeStart = !params.has('x') && !params.has('z');
+const startZ = homeStart ? 375 : startCoordinate('z');
+const startY = Math.max(groundAt(startX,startZ)+(homeStart ? 135 : 45),
+  flightFloor(startX,startZ)+11, Math.min(FLIGHT.ceiling,startCoordinate('y')));
+const state = createFlightState(startX,startY,startZ);
+let dragon = new Dragon(roster[lastChoice()]);
+scene.add(dragon.group, dragon.shadow);
+const chooser = new Chooser(index => {
+  scene.remove(dragon.group, dragon.shadow);
+  dragon.dispose();
+  dragon = new Dragon(roster[index]);
+  scene.add(dragon.group, dragon.shadow);
+});
+const chase = new ChaseCamera(camera, state);
+const input = new Input(canvas);
+
+function resize(): void {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+resize();
+
+let hud: HTMLElement | null = null;
+if (debug) {
+  hud = document.createElement('div');
+  hud.id = 'hud';
+  document.body.appendChild(hud);
+}
+let fps = 60;
+
+// Load the whole view once up front so the world is there on the first frame.
+chunks.update(state.x, state.z, Infinity);
+
+let last = performance.now();
+let worldTime = debug ? Math.max(0,startCoordinate('time')) : 0;
+function frame(now: number): void {
+  const dt = Math.max(0, Math.min((now - last) / 1000, 0.25));
+  last = now;
+
+  chooser.poll();
+  if (chooser.open) {
+    chooser.render(renderer, dt);
+    return;
+  }
+  stepFlight(state, input.poll(), dt, flightFloor, skirtIslands);
+  dragon.update(dt, state);
+  const family = dragon.breed.family;
+  chase.update(dt, state, flightFloor, family === 'river' ? 9 : family === 'wyvern' ? 4 : 2);
+  chunks.update(state.x, state.z, 4);
+  worldTime += dt;
+  chunks.animate(worldTime);
+  flocks.update(state.x,state.z,worldTime);
+  flyby.update(dt,state,dragon.breed);
+  magic.update(dt,worldTime,state);
+
+  weather.update(camera,worldTime,canvas.height);
+  garden.update(state.x,state.z,worldTime);
+  sky.position.copy(camera.position);
+  water.position.set(state.x, WATER_LEVEL, state.z);
+
+  renderer.render(scene, camera);
+
+  if (hud && dt > 0) {
+    fps += (1 / dt - fps) * 0.05;
+    hud.textContent =
+      `fps ${fps.toFixed(0)}  calls ${renderer.info.render.calls}  tris ${(renderer.info.render.triangles / 1000).toFixed(0)}k\n` +
+      `pos ${state.x.toFixed(0)}, ${state.y.toFixed(0)}, ${state.z.toFixed(0)}  alt ${(state.y - groundAt(state.x, state.z)).toFixed(0)}\n` +
+      `speed ${state.speed.toFixed(0)}  chunks ${chunks.loadedCount} (+${chunks.pendingCount})  input ${input.source}` +
+      (state.scraping ? '  SCRAPING' : '');
+  }
+}
+renderer.setAnimationLoop(frame);
+
+if (debug) {
+  // Handles for automated checks and for poking at the game from the console.
+  Object.assign(window, { game: { state, chunks, renderer, camera, flyby } });
+}

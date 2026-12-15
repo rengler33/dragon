@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <title>Dragon</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #bfe3f5;
+        overscroll-behavior: none;
+        -webkit-user-select: none;
+        user-select: none;
+        -webkit-touch-callout: none;
+      }
+      canvas {
+        display: block;
+        width: 100vw;
+        height: 100vh;
+        touch-action: none;
+      }
+      #hud {
+        position: fixed;
+        top: 8px;
+        left: 8px;
+        padding: 6px 8px;
+        font: 12px/1.4 ui-monospace, Menlo, monospace;
+        color: #fff;
+        background: rgba(0, 0, 0, 0.45);
+        border-radius: 6px;
+        white-space: pre;
+        pointer-events: none;
+      }
+      button {
+        position: fixed;
+        border: 2px solid #ffffffbf;
+        background: #164568c9;
+        color: white;
+        font: bold 36px/1 system-ui;
+        width: 64px;
+        height: 64px;
+        border-radius: 50%;
+        cursor: pointer;
+        box-shadow: 0 4px 10px #21416133;
+        touch-action: manipulation;
+      }
+      button:active { scale: .92; }
+      #choose { right: max(18px, env(safe-area-inset-right)); top: 18px; width: 52px; height: 52px; font-size: 29px; }
+      #chooser { position: fixed; inset: 0; }
+      #prev, #next { bottom: 12%; }
+      #prev { left: 12%; }
+      #next { right: 12%; }
+      #fly { left: calc(50% - 38px); bottom: 12%; width: 76px; height: 76px; background: #148466; }
+      #dots { position: absolute; bottom: 5%; width: 100%; display: flex; justify-content: center; gap: min(1vw, 10px); }
+      #dots i { border-radius: 50%; width: min(3vw, 14px); aspect-ratio: 1; }
+      #dots .active { outline: 3px solid white; transform: scale(1.35); }
+    </style>
+  </head>
+  <body>
+    <canvas id="game"></canvas>
+    <button id="choose" title="Choose a dragon (C or Y)" aria-label="Choose a dragon">🐲</button>
+    <div id="chooser" hidden role="dialog">
+      <button id="prev" data-step="-1" aria-label="Previous dragon">‹</button>
+      <button id="fly" aria-label="Fly this dragon">✓</button>
+      <button id="next" data-step="1" aria-label="Next dragon">›</button>
+      <div id="dots"></div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
