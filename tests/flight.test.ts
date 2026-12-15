@@ -99,6 +99,7 @@ describe('cannot fail', () => {
       let hold = 0;
       let scrapedSteps = 0;
       let steps = 0;
+      const violations: string[] = [];
 
       for (let t = 0; t < 600; ) {
         if (hold <= 0) {
@@ -118,15 +119,22 @@ describe('cannot fail', () => {
         steps++;
         if (s.scraping) scrapedSteps++;
 
+        // Check every step, but only call expect once at the end: tens of
+        // thousands of expect calls are what make this test slow.
         const ground = flightFloor(s.x, s.z);
-        expect(Number.isFinite(s.x + s.y + s.z + s.yaw + s.pitch + s.roll + s.speed)).toBe(true);
-        expect(s.y).toBeGreaterThanOrEqual(ground + FLIGHT.minClearance - 1e-6);
-        expect(s.y).toBeLessThanOrEqual(Math.max(FLIGHT.ceiling, ground + 150) + 1e-6);
-        expect(Math.abs(s.pitch)).toBeLessThanOrEqual(FLIGHT.assistMaxPitch + 1e-6);
-        expect(Math.abs(s.roll)).toBeLessThanOrEqual(FLIGHT.maxRoll + 1e-6);
-        expect(s.speed).toBeGreaterThan(15);
-        expect(s.speed).toBeLessThan(70);
+        const broken = [
+          !Number.isFinite(s.x + s.y + s.z + s.yaw + s.pitch + s.roll + s.speed) && 'non-finite state',
+          s.y < ground + FLIGHT.minClearance - 1e-6 && 'below minimum clearance',
+          s.y > Math.max(FLIGHT.ceiling, ground + 150) + 1e-6 && 'above ceiling',
+          Math.abs(s.pitch) > FLIGHT.assistMaxPitch + 1e-6 && 'pitch out of range',
+          Math.abs(s.roll) > FLIGHT.maxRoll + 1e-6 && 'roll out of range',
+          !(s.speed > 15 && s.speed < 70) && 'speed out of range',
+        ].filter(Boolean);
+        if (broken.length && violations.length < 5) {
+          violations.push(`seed ${seed} t=${t.toFixed(2)}s: ${broken.join(', ')} ${JSON.stringify(s)}`);
+        }
       }
+      expect(violations).toEqual([]);
       // The assist should make touching the ground rare, even with the stick jammed down.
       expect(scrapedSteps / steps).toBeLessThan(0.01);
     }

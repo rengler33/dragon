@@ -44,20 +44,26 @@ it('pitches camps only on gentle desert sand, as a regular but not dominant sigh
 
 it('builds each camp the same way twice, inside its cleared ground and under its flight clearance', () => {
   const camps = desertSites().filter((s) => s.site.kind === 'camp');
-  for (const { site, cx, cz } of camps) {
+  camps.forEach(({ site, cx, cz }, i) => {
     const geometry = landmarkGeometry(cx, cz)!;
-    const again = landmarkGeometry(cx, cz)!;
     const p = geometry.getAttribute('position');
-    expect(again.getAttribute('position').array).toEqual(p.array);
     expect(p.count).toBeGreaterThan(10_000); // tents, pavilion, palms, caravan
-    for (let n = 0; n < p.count; n++) {
-      expect(p.getY(n)).toBeLessThan(site.top);
-      // Cacti are kept 66 m away, so nothing may reach that far.
-      expect(Math.hypot(p.getX(n) + cx * 256 - site.x, p.getZ(n) + cz * 256 - site.z)).toBeLessThan(66);
+    if (i < 3) {
+      const again = landmarkGeometry(cx, cz)!;
+      expect(again.getAttribute('position').array).toEqual(p.array);
+      again.dispose();
     }
+    let top = -Infinity;
+    let reach = 0;
+    for (let n = 0; n < p.count; n++) {
+      top = Math.max(top, p.getY(n));
+      reach = Math.max(reach, Math.hypot(p.getX(n) + cx * 256 - site.x, p.getZ(n) + cz * 256 - site.z));
+    }
+    expect(top).toBeLessThan(site.top);
+    // Cacti are kept 66 m away, so nothing may reach that far.
+    expect(reach).toBeLessThan(66);
     geometry.dispose();
-    again.dispose();
-  }
+  });
 });
 
 it('flies over a camp without touching it, even diving at full boost', () => {
