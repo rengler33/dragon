@@ -1,3 +1,4 @@
+import { createFlightState } from '../src/game/flight';
 import { Box3, Mesh } from 'three';
 import { expect, it } from 'vitest';
 import { Dragon } from '../src/game/dragon';
@@ -45,4 +46,25 @@ it('gives each dragon distinct geometry even without colors or a rider', () => {
     dragon.dispose();
   }
   expect(shapes.size).toBe(roster.length);
+});
+
+it('weaves either side of a steady flight path and settles when hovering', () => {
+  for (const breed of roster) {
+    const dragon = new Dragon(breed);
+    const state = createFlightState(10, 150, 20);
+    const saddle = dragon.rider!.parent!;
+    const offsets: number[] = [];
+    for (let i = 0; i < 150; i++) {
+      dragon.update(1 / 30, state);
+      offsets.push(saddle.position.x);
+      expect(dragon.group.position.toArray()).toEqual([10, 150, 20]);
+    }
+    expect(Math.min(...offsets)).toBeLessThan(-0.5);
+    expect(Math.max(...offsets)).toBeGreaterThan(0.5);
+    expect(Math.max(...offsets.map(Math.abs))).toBeLessThan(1);
+    state.speed = 0;
+    for (let i = 0; i < 30; i++) dragon.update(1 / 30, state);
+    expect(Math.abs(saddle.position.x)).toBeLessThan(0.01);
+    dragon.dispose();
+  }
 });

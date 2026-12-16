@@ -181,6 +181,7 @@ export class Dragon {
   private time = 0;
   private hover = 0;
   private phase = 0;
+  private glidePhase = 0;
 
   constructor(readonly breed: Breed, mounted = true) {
     const b = breed, river = b.family === 'river', puff = b.family === 'puff';
@@ -288,16 +289,34 @@ export class Dragon {
       w.rotation.y = -side * ((hind?.39:0) + 0.09 * Math.cos(phase));
     });
     this.rider?.pose(this.time,turn,boost);
+    // Move only the model within its flight frame. The camera and steering
+    // stay on the centreline while the nose leads the saddle into each bend.
+    this.glidePhase += dt * (1.48 + style.tempo * 0.068 + boost * 0.31);
+    const wave = this.glidePhase;
+    const glide = preview ? 0 : (1 - this.hover) * (1 - Math.min(1, Math.abs(turn)) * 0.55);
+    const sway = glide * (0.57 + style.sway * 1.8);
+    this.body.position.x = sway * Math.sin(wave);
+    this.body.rotation.y = -0.13 * sway * Math.cos(wave);
+    this.body.rotation.z = 0.067 * sway * Math.sin(wave);
     this.body.position.y = -Math.cos(this.phase) * (0.17 + this.hover * 0.13);
+    this.body.rotation.x = 0;
     if(preview){
       this.body.position.y+=style.tilt*1.4*Math.sin(this.time*style.tempo*.54);
       this.body.rotation.x=style.tilt*.4*Math.cos(this.time*1.72);
     }
-    this.face.rotation.y = -turn * 0.26 + Math.sin(this.time * 1.8) * 0.07;
+    this.face.rotation.y = -turn * 0.26 + Math.sin(this.time * 1.8) * 0.07 * (1 - glide)
+      + 0.11 * sway * Math.sin(wave);
     this.face.rotation.x = Math.sin(this.phase - 1) * 0.09;
     this.face.rotation.z = style.tilt*Math.sin(this.time*(style.tempo*.31))*(preview?1:.32);
+    // Joints inherit their parent's yaw. Apply differences between successive
+    // tangents so the wave travels down the tail without accumulating a curl.
+    let previousYaw = this.body.rotation.y;
     this.tail.forEach((joint, i) => {
-      joint.rotation.y = Math.sin(this.time * (1.46+style.tempo*.34) - i * 0.54) * style.sway - turn * 0.07;
+      const lag = 0.42 + i * 0.29;
+      const yaw = -sway * (0.16 + i * 0.014) * Math.cos(wave - lag);
+      const ripple = Math.sin(this.time * (1.46 + style.tempo * 0.34) - i * 0.54) * style.sway;
+      joint.rotation.y = yaw - previousYaw + ripple * (1 - 0.68 * glide) - turn * 0.07;
+      previousYaw = yaw;
       joint.rotation.x = Math.cos(this.phase - i * 0.46) * (river ? 0.14 : 0.045) + 0.014;
     });
   }
@@ -309,13 +328,15 @@ export class Dragon {
     this.animate(dt, s.pitch / FLIGHT.maxPitch, s.yawRate / FLIGHT.maxYawRate,
       T.MathUtils.clamp((s.speed - FLIGHT.cruiseSpeed) / (FLIGHT.boostSpeed - FLIGHT.cruiseSpeed), 0, 1.3));
     // Shadow sits on the ground under the dragon, tilted to the slope.
-    const g = groundAt(s.x, s.z);
+    this.shadow.position.copy(this.body.position).applyQuaternion(this.group.quaternion).add(this.group.position);
+    const { x, z } = this.shadow.position;
+    const g = groundAt(x, z);
     const altitude = s.y - g;
     const e = 2;
     this.shadowNormal
-      .set(groundAt(s.x - e, s.z) - groundAt(s.x + e, s.z), 2 * e, groundAt(s.x, s.z - e) - groundAt(s.x, s.z + e))
+      .set(groundAt(x - e, z) - groundAt(x + e, z), 2 * e, groundAt(x, z - e) - groundAt(x, z + e))
       .normalize();
-    this.shadow.position.set(s.x, g + 0.15, s.z);
+    this.shadow.position.y = g + 0.15;
     this.shadow.quaternion.setFromUnitVectors(T.Object3D.DEFAULT_UP, this.shadowNormal);
     const fade = T.MathUtils.clamp(1 - altitude / 220, 0, 1);
     (this.shadow.material as T.MeshBasicMaterial).opacity = 0.12 + 0.3 * fade;
