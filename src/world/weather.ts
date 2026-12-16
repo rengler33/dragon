@@ -91,6 +91,7 @@ export class Weather {
       const color=style==='ice'||style==='glacier'?polar:new T.Color(d.zone.sky);
       this.horizon.lerp(color,d.weight);
       this.zenith.lerp(color,d.weight*0.54);
+      if(d.zone.kind==='aurora')this.zenith.lerp(new T.Color(0x040620),d.weight);
     }
     const underground=d?.zone.kind==='forge' && inHalls(camera.position);
     const shade=underground?smoothstep(portal,portal-120,Math.abs(d.dz)):0;

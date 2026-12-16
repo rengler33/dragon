@@ -1,7 +1,7 @@
 import { destinations, type Destination } from './destinations';
 import * as T from 'three';
 import { Dragon } from './dragon';
-import { roster } from './roster';
+import { roster, styles } from './roster';
 
 const key = 'dragon.breed';
 export function lastChoice() {
@@ -15,6 +15,30 @@ export class Chooser {
   private index = lastChoice();
   private original = this.index;
   private scene = new T.Scene();
+  private label = document.querySelector<HTMLElement>('#dragon-name')!;
+  private sky = new T.ShaderMaterial({
+    depthWrite:false,depthTest:false,
+    uniforms:{tint:{value:new T.Color()},accent:{value:new T.Color()},time:{value:0}},
+    vertexShader:`
+      varying vec2 st;
+      void main(){st=uv;gl_Position=vec4(position.xy,1.,1.);}`,
+    fragmentShader:`
+      varying vec2 st;
+      uniform vec3 tint,accent;
+      uniform float time;
+      void main(){
+        vec2 p=st-.5;
+        vec3 sky=mix(mix(vec3(.44,.75,.99),tint,.27),mix(vec3(.9,.94,1.),accent,.29),1.-st.y);
+        sky=mix(sky,vec3(1.,.99,.93),.7*exp(-dot(p,p)*11.));
+        vec2 grid=st*vec2(19.,11.);
+        float noise=fract(sin(dot(floor(grid),vec2(47.1,31.5)))*6730.);
+        vec2 d=abs(fract(grid)-.5);
+        float sparkle=max(0.,1.-min(d.x*42.+d.y*6.,d.x*6.+d.y*42.));
+        sky+=step(.76,noise)*sparkle*(.46+.4*sin(time*2.+noise*150.));
+        gl_FragColor=vec4(sky,1.);
+        #include <colorspace_fragment>
+      }`,
+  });
   private camera = new T.PerspectiveCamera(37, 1, 0.1, 120);
   private models: Dragon[] = [];
   private menu = document.querySelector<HTMLElement>('#chooser')!;
@@ -30,7 +54,10 @@ export class Chooser {
     const sun = new T.DirectionalLight(0xfff0d5, 2.6);
     sun.position.set(5, 8, 5);
     this.scene.add(sun, new T.HemisphereLight(0xf4faff, 0xffdaca, 1.8));
-    this.scene.background = new T.Color(0xbce6fa);
+    const backdrop=new T.Mesh(new T.PlaneGeometry(2,2),this.sky);
+    backdrop.frustumCulled=false;
+    backdrop.renderOrder=-10;
+    this.scene.add(backdrop);
     this.camera.position.set(0, 5, 32);
     this.camera.lookAt(0, 0, 0);
     this.menu.onclick = e => {
@@ -137,7 +164,11 @@ export class Chooser {
   private browse(step: number) {
     this.index = wrap(this.index + step);
     this.time = 0;
-    this.clear();
+    const selected=roster[this.index];
+    this.label.children[0].textContent=styles[selected.name].icon;
+    this.label.children[1].textContent=selected.name;
+    this.sky.uniforms.tint.value.setHex(selected.skin);
+    this.sky.uniforms.accent.value.setHex(selected.fin);
     this.dots.replaceChildren();
     roster.forEach((b, i) => {
       const dot = document.createElement('i');
@@ -145,10 +176,19 @@ export class Chooser {
       if (i === this.index) dot.className = 'active';
       this.dots.append(dot);
     });
-    for (const offset of [-1, 0, 1]) {
-      const d = new Dragon(roster[wrap(this.index + offset)]);
+    // Keep the current and adjacent dragons warm for rapid back-and-forth browsing.
+    const previous=this.models;
+    this.models=[-1,0,1].map(offset=>{
+      const breed=roster[wrap(this.index+offset)];
+      const existing=previous.find(d=>d.breed===breed);
+      if(existing)return existing;
+      const d=new Dragon(breed);
       this.scene.add(d.group);
-      this.models.push(d);
+      return d;
+    });
+    for(const d of previous)if(!this.models.includes(d)){
+      this.scene.remove(d.group);
+      d.dispose();
     }
     this.menu.setAttribute('aria-label', roster[this.index].name);
   }
@@ -182,16 +222,22 @@ export class Chooser {
 
   render(renderer: T.WebGLRenderer, dt: number) {
     this.time += dt;
+    this.sky.uniforms.time.value+=dt;
     const aspect = innerWidth / innerHeight;
     this.camera.aspect = aspect;
-    this.camera.position.z = Math.max(32, 33 / aspect);
+    // Keep the wing patterns in view when pulling back for portrait screens.
+    const distance = Math.max(32, 39 / aspect);
+    this.camera.position.set(0, 8.3 * distance / 32, distance);
+    this.camera.lookAt(0,0,0);
     this.camera.updateProjectionMatrix();
     this.models.forEach((d, i) => {
       const side = i - 1;
-      d.group.position.set(side * aspect * 8.1 * this.camera.position.z / 32, 0.5, 0);
-      d.group.visible = !side || aspect > 1.5;
-      d.group.scale.setScalar(side ? 0.31 : d.breed.family === 'river' ? 1.13 : 1.28);
-      d.group.rotation.y = side ? Math.PI - side * 0.94 : Math.PI - 0.93 + 0.21 * Math.sin(this.time * 0.7);
+      const wide=d.breed.family==='wyvern';
+      const center=wide?-1.18:d.breed.family==='river'?-.81:-.32;
+      d.group.position.set(side ? side * aspect * 8.56 * this.camera.position.z / 32 : center, .02, 0);
+      d.group.visible = !side || aspect > 1.59;
+      d.group.scale.setScalar(side ? 0.27 : wide ? 1.15 : d.breed.family === 'river' ? 1.16 : 1.33);
+      d.group.rotation.y = side ? Math.PI - side * 0.94 : Math.PI - (wide?1.09:.94) + 0.16 * Math.sin(this.time * 0.7);
       d.animate(dt, 0, 0, 0, true);
       d.rider?.lookAtViewer(Math.PI - d.group.rotation.y);
     });

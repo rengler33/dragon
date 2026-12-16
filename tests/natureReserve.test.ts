@@ -1,16 +1,18 @@
+import { basins } from '../src/world/naturalSites';
 import { clearWindows,windows } from '../src/world/sandstone';
 import { Group,InstancedMesh,Mesh,Raycaster,Vector3 } from 'three';
 import { expect,it } from 'vitest';
 import { arrive,destinations } from '../src/game/destinations';
-import { stepFlight } from '../src/game/flight';
+import { createFlightState,stepFlight } from '../src/game/flight';
 import { districtAt,nearestProvince } from '../src/world/districts';
 import { skirtIslands } from '../src/world/islands';
 import { natureReserve } from '../src/world/natureReserve';
-import { flightFloor } from '../src/world/terrain';
+import { flightFloor,heightAt } from '../src/world/terrain';
 import { mapFeatures, MAP_TILE } from '../src/world/mapTile';
 
 const places=['Redwood Creek','Sky Pillars','Pearl Springs','Basalt Sound','Dragon Isle',
-  'Moon Dunes','Sunset Arches','Blue Glacier','Baobab Lane','Flamingo Lake'];
+  'Moon Dunes','Sunset Arches','Blue Glacier','Baobab Lane','Flamingo Lake',
+  'Aurora River','Thunder Falls','Golden Steps','Prism Basin','Heart Reef'];
 it.each(places)('gives %s a mapped, unobstructed route at full speed',name=>{
   const state=arrive(destinations.find(d=>d.name===name)!);
   const zone=nearestProvince(state.x,state.z)!;
@@ -58,4 +60,21 @@ it('moves the airborne flamingos and beats their wings independently',()=>{
       expect((m as InstancedMesh).instanceMatrix.array.slice(0,16)).not.toEqual(before[i]);
     }
   }finally{site.dispose();}
+});
+
+it('keeps every geyser vent in water and the heart lagoon deeper than its rim',()=>{
+  for(const basin of basins){
+    expect(heightAt(4000+basin.x,-32000+basin.z)).toBeLessThan(-12);
+  }
+  expect(heightAt(20000,32080)).toBeLessThan(-85);
+  for(const side of [-1,1])expect(heightAt(20000,32080+186*side)).toBeGreaterThan(-12);
+});
+
+it('lifts low flights over the sheet of water and its upper river',()=>{
+  const state=createFlightState(-28000,33,-15320);
+  for(let i=0;i<1300&&state.z>-16610;i++){
+    stepFlight(state,{steerX:0,steerY:0,boost:1,fastTravel:true},1/60,flightFloor,skirtIslands);
+    if(state.z<=-15920)expect(state.y).toBeGreaterThan(174);
+  }
+  expect(state.z).toBeLessThanOrEqual(-16610);
 });

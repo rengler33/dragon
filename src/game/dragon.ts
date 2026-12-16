@@ -4,7 +4,8 @@ import { Parts } from './parts';
 import { Rider } from './rider';
 import { FLIGHT, type FlightState } from './flight';
 import { loft, hideTexture, sail, scaleShape, sweep, type Point } from './dragonSurfaces';
-import type { Breed } from './roster';
+import { styles, type Breed } from './roster';
+import { crest,crown,riverFins,tailTip,wingFingers } from './dragonTraits';
 
 
 const hide = hideTexture();
@@ -22,7 +23,7 @@ function wing(b: Breed) {
   const long = b.family === 'wyvern';
   const elbow: Point = [2.6, 0.52, -1.6];
   const wrist: Point = [long ? 5.2 : 4.1, 0.82, -1.95];
-  const fingers: Point[] = [[long ? 8.7 : 6.7, 0, 0.2], [5.7, -0.12, 2.2], [3.4, -0.08, 2.85], [1.6, 0.1, 2.6], [0, 0, 2]];
+  const fingers = wingFingers(b);
   const base: Point = [0, 0, -0.85];
   const root = new T.BufferGeometry();
   root.setAttribute('position', new T.Float32BufferAttribute([...base, ...elbow, ...wrist, ...fingers[4]], 3));
@@ -58,7 +59,8 @@ function wing(b: Breed) {
 function head(b: Breed) {
   const p = new Parts();
   const puff = b.family === 'puff', river = b.family === 'river';
-  const muzzle = puff ? 1.96 : river ? 2.32 : 2.57;
+  const muzzle = b.name==='Pip'||b.name==='Honey'?1.78:
+    b.name==='Storm'||b.name==='Willow'?2.84:puff?1.96:river?2.32:2.57;
   const dark = shade(ink, b.skin, 0.12), light = shade(b.skin, b.belly, 0.14);
   const glint = shade(b.belly, cream, 0.38);
   // Nasal bridge, orbital ridge, cheekbone and occiput.
@@ -81,7 +83,7 @@ function head(b: Breed) {
     p.add(dark,[s*0.391,0.131,-muzzle+0.268],[0.089,0.059,0.136],[0.15,-s*0.32,-s*0.48]);
     const eye = puff ? 1.14 : 0.95;
     p.add(dark,[s*0.725,0.176,-0.584],[0.204,0.232*eye,0.29*eye],[0,-s*0.38,0]);
-    p.add(0xe9ae44,[s*0.805,0.17,-0.635],[0.148,0.182*eye,0.201*eye],[0,-s*0.38,0]);
+    p.add(b.name==='Honey'?0xe9ae44:styles[b.name].accent,[s*0.805,0.17,-0.635],[0.148,0.182*eye,0.201*eye],[0,-s*0.38,0]);
     p.add(ink,[s*0.878,0.168,-0.694],[0.103,0.159*eye,0.103*eye]);
     p.add(0xffffff,[s*0.93,0.234,-0.761],[0.046,0.046,0.045]);
     p.pieces.push(sweep([[s*0.44,0.266,-1.097],[s*0.658,0.42,-0.77],[s*0.818,0.462,-0.42],
@@ -93,26 +95,12 @@ function head(b: Breed) {
       p.add(glint, [s*(0.615+0.05*j), -0.116+0.03*j, -0.95+0.147*j],
         [0.038,0.042,0.075],[0,s*0.44,0],scaleShape);
     }
-    const height = [1.07, 0.94, 1.4, 0.93][b.crest];
-    const tip = s * (b.crest === 3 ? 1.5 : 0.87);
-    p.pieces.push(sweep([[s*0.48,0.47,0.18],[s*0.69,0.86,0.36],
-      [s*0.84,height,0.78],[tip,height+0.28,2.02]], 0.34, 0.008, b.belly, cream, 6));
-    if (b.crest === 2) {
-      p.pieces.push(sweep([[s*0.76,1.21,0.53],[s*1.03,1.42,0.69],[s*1.25,1.54,0.96]], 0.132, 0.005, b.belly, cream));
-    }
-    const strands = river ? 6 : puff ? 2 + b.crest : 4;
-    for (let j = 0; j < strands; j++) {
-      const t = j / strands;
-      const root: Point = [s * 0.79, 0.49 - t * 0.97, 0.12];
-      const mid: Point = [s * (1.28 - 0.17*t), 0.73 - t * 1.36, 0.7];
-      const end: Point = [s * (1.65 - t * 0.49), 0.91 - t*1.55, (river ? 2.63 : puff ? 1.26 : 1.81) - t*0.57];
-      p.pieces.push(sweep([root,mid,end], river ? 0.29 : 0.24, 0.008, j % 2 ? light : b.fin, j % 2 ? b.belly : glint, 0, 0.74));
-    }
     if (river) {
       p.pieces.push(sweep([[s*0.55,-0.29,-1.63],[s*1.46,-0.54,-1.32],[s*1.96,-0.81,0.53],
         [s*2.22,-0.47,1.87],[s*2.49,-0.32,2.2]], 0.073, 0.014, glint, b.belly));
     }
   }
+  crown(p,b);
   for (let j = 0; j < 4; j++) {
     const angle = 0.74 - j * 0.32;
     p.add(j ? light : glint, [0, 0.724*Math.cos(angle), -1.16*Math.sin(angle)],
@@ -178,15 +166,7 @@ function tailScales(p: Parts, b: Breed, r: number, step: number, i: number, last
   const height = (river ? 0.92 : 0.67) * r + 0.12;
   p.pieces.push(sweep([[0,r*0.84,0],[0,r+height*0.55,0.2],[0,r+height,river ? 0.98 : 0.56]],
     r * 0.31, 0.003, b.fin, i % 3 ? shade(b.fin, b.belly, 0.48) : b.belly, 0, 1.6));
-  if (!last) return;
-  const fan = river ? 3 : b.family === 'puff' ? 2 : 1;
-  for (let k = -fan; k <= fan; k++) {
-    const u = k / fan;
-    const length = river ? 2.48 : b.family === 'puff' ? 1.52 : 1.9;
-    const end: Point = [u*(river ? 1.3 : 0.98), 0.19*u*u, length - Math.abs(u)*(b.crest % 2 ? 0.86 : 0.24)];
-    p.pieces.push(sweep([[0,0,0.17],[u*0.51,0.04,0.79],end], 0.295, 0.008,
-      k % 2 ? b.fin : b.belly, k % 2 ? b.belly : b.fin, 0, 0.4));
-  }
+  if (last) tailTip(p,b);
 }
 
 export class Dragon {
@@ -205,8 +185,10 @@ export class Dragon {
   constructor(readonly breed: Breed, mounted = true) {
     const b = breed, river = b.family === 'river', puff = b.family === 'puff';
     const p = new Parts();
-    const girth = river ? 0.88 : puff ? 1.2 : 1.09;
-    const neck = puff ? 4.12 : river ? 5.85 : 5.08;
+    const stout = b.name==='Copper'||b.name==='Honey'||b.name==='Berry';
+    const slender = b.name==='Willow'||b.name==='Storm'||b.name==='Moon';
+    const girth=stout?1.34:slender?.82:river?.94:puff?1.17:1.09;
+    const neck=stout?3.75:slender?6.52:puff?4.12:river?5.85:5.08;
     // The neck flows into the keel and then tapers through the waist to the hips.
     p.pieces.push(loft([
       [-neck,1.24,0.48,0.46],[-neck+0.64,1.21,0.492,0.536],
@@ -219,8 +201,8 @@ export class Dragon {
     for (let i = 0; i < 10; i++) {
       const t = i / 10, z = -neck+0.4 + (neck-1.31)*t;
       const y = 1.73 - 0.71*t*t;
-      const h = (river ? 0.73 : 0.54)*(1-t*0.55);
-      p.pieces.push(sweep([[0,y-0.23,z],[0,y+0.1,z+0.18],[0,y+h,z+0.65]],0.15,0.006,b.skin,b.fin,0,1.65));
+      const h = (river ? 0.73 : 0.54)*(1-t*0.55)*(b.name==='Ember'||b.name==='Frost'?1.55:1);
+      crest(p,b,i,y,z,h);
       for (const side of [-1,1]) {
         p.add(shade(b.skin,b.belly,0.13), [side*(0.39+t*0.29), y-0.284, z],
           [0.139,0.221,0.387], [0.32,side*0.29,-side*0.49], scaleShape);
@@ -228,7 +210,7 @@ export class Dragon {
     }
     this.face = head(b);
     this.face.position.set(0, 1.28, -neck);
-    this.face.scale.setScalar(puff ? 1.11 : 1);
+    this.face.scale.set(stout?1.26:puff?1.11:1,stout?1.16:puff?1.11:1,stout?.88:slender?1.09:1);
     this.body.add(this.face);
     if (mounted) {
       this.rider = new Rider();
@@ -243,20 +225,27 @@ export class Dragon {
         w.scale.x = side * b.span;
         this.wings.push(w);
         this.body.add(w);
-      } else {
-        for (let j = 0; j < 5; j++) {
-          p.add(j % 2 ? b.fin : b.belly, [side * 1.14, 0.1, -1 + j * 0.46], [0.37, 0.17, 1.4], [0.2, side * (1.1 - j * 0.18), 0]);
+        if(b.name==='Honey'){
+          const hind=w.clone();
+          hind.scale.set(side*.54,.72,.84);
+          hind.position.z=1.13;
+          this.body.add(hind);
+          this.wings.push(hind);
         }
+      } else {
+        riverFins(p,b,side);
       }
     }
     this.body.add(p.mesh(paint));
     let parent: T.Object3D = this.body;
-    const count = river ? 16 : puff ? 10 : 12;
+    const count = stout?9:slender?16:river?15:puff?10:12;
     for (let i = 0; i < count; i++) {
       const part = new Parts();
       const r = 0.799 - 0.68 * i / count;
       const step = river ? b.span * 0.65 : 0.66;
-      part.rod(b.skin, [0, 0, -0.16], [0, 0, step + 0.09], r, r - 0.68 / count);
+      const band=b.name==='Honey'&&i%3===1?styles.Honey.accent:
+        b.name==='Coral'&&i%4===1?cream:b.name==='Copper'&&i%2===0?b.belly:b.skin;
+      part.rod(band, [0, 0, -0.16], [0, 0, step + 0.09], r, r - 0.68 / count);
       tailScales(part, b, r, step, i, i === count - 1);
       const joint = part.mesh(paint);
       joint.position.z = i ? step : 1.76;
@@ -286,21 +275,29 @@ export class Dragon {
   animate(dt: number, climb = 0, turn = 0, boost = 0, preview = false) {
     this.time += dt;
     const river = this.breed.family === 'river';
-    this.phase += dt * ((this.breed.family === 'puff' ? 4.8 : 3.1) + boost * 2 + climb + this.hover * 1.9);
+    const style=styles[this.breed.name];
+    this.phase += dt * (style.tempo + boost * 2 + climb + this.hover * 1.9);
     // In the chooser the wings glide below the rider's face.
-    const lift = preview ? 0.045 : 0.19;
-    const amplitude = preview ? 0.19 : 0.39 + climb * 0.16 + boost * 0.1 + this.hover * 0.18;
-    this.wings.forEach((w, i) => {
-      w.morphTargetInfluences![0] = -Math.cos(this.phase) * 0.66;
-      w.rotation.z = (i ? 1 : -1) * (lift + Math.sin(this.phase) * amplitude);
-      w.rotation.y = (i ? -1 : 1) * 0.09 * Math.cos(this.phase);
+    const lift = preview ? (this.breed.family==='wyvern'?-.28:-.24) : 0.19;
+    const amplitude = preview ? 0.13 : 0.39 + climb * 0.16 + boost * 0.1 + this.hover * 0.18;
+    this.wings.forEach(w => {
+      const side=Math.sign(w.scale.x),hind=w.position.z>0;
+      const phase=this.phase-(hind?1.1:0);
+      w.morphTargetInfluences![0] = -Math.cos(phase) * 0.66;
+      w.rotation.z = side * (lift + Math.sin(phase) * amplitude - (hind?.13:0));
+      w.rotation.y = -side * ((hind?.39:0) + 0.09 * Math.cos(phase));
     });
     this.rider?.pose(this.time,turn,boost);
     this.body.position.y = -Math.cos(this.phase) * (0.17 + this.hover * 0.13);
+    if(preview){
+      this.body.position.y+=style.tilt*1.4*Math.sin(this.time*style.tempo*.54);
+      this.body.rotation.x=style.tilt*.4*Math.cos(this.time*1.72);
+    }
     this.face.rotation.y = -turn * 0.26 + Math.sin(this.time * 1.8) * 0.07;
     this.face.rotation.x = Math.sin(this.phase - 1) * 0.09;
+    this.face.rotation.z = style.tilt*Math.sin(this.time*(style.tempo*.31))*(preview?1:.32);
     this.tail.forEach((joint, i) => {
-      joint.rotation.y = Math.sin(this.time * 2.7 - i * 0.54) * (river ? 0.2 : 0.075) - turn * 0.07;
+      joint.rotation.y = Math.sin(this.time * (1.46+style.tempo*.34) - i * 0.54) * style.sway - turn * 0.07;
       joint.rotation.x = Math.cos(this.phase - i * 0.46) * (river ? 0.14 : 0.045) + 0.014;
     });
   }
@@ -328,6 +325,8 @@ export class Dragon {
   dispose() {
     this.shadow.geometry.dispose();
     (this.shadow.material as T.Material).dispose();
-    this.group.traverse(obj => { if (obj instanceof T.Mesh) obj.geometry.dispose(); });
+    const geometries=new Set<T.BufferGeometry>();
+    this.group.traverse(obj => { if (obj instanceof T.Mesh) geometries.add(obj.geometry); });
+    for(const geometry of geometries) geometry.dispose();
   }
 }

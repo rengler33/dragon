@@ -1,3 +1,4 @@
+import { wildModels,wildEffects } from './wildScenery';
 import { forestLight } from './fireflyWood';
 import { seaSurface } from './seaSurface';
 import * as T from 'three';
@@ -240,6 +241,7 @@ export function natureReserve(group:T.Group,zone:District){
     });
     group.add(mesh);
   }
+  const wild=wildEffects(group,zone,mat);
   const effects=reserveEffects(group,zone,mat);
   const light=zone.kind==='redwoods'?forestLight(zone):undefined;
   if(light){
@@ -253,7 +255,7 @@ export function natureReserve(group:T.Group,zone:District){
     water.uniforms.tint.value.setHex(0x12a7db);
     group.add(new T.Mesh(baths(group,zone,water),mat));
   }else{
-    const draw={redwoods:redwood,pillars:pillar,basalt:columns,socotra:umbrella,...landscapeModels};
+    const draw={redwoods:redwood,pillars:pillar,basalt:columns,socotra:umbrella,...landscapeModels,...wildModels};
     if(!(zone.kind in draw))throw new Error('Missing reserve model');
     const model=draw[zone.kind as keyof typeof draw];
     for(const i of new Set(items.map(p=>p.variant))){
@@ -282,15 +284,17 @@ export function natureReserve(group:T.Group,zone:District){
     instances(b.build()!,plants);
   }
   return {group,update(t:number){
+    wild.update(t);
     effects?.(t);
     if(water)water.uniforms.clock.value=t;
   },dispose(){
+    wild.dispose();
     light?.material.dispose();
     water?.dispose();
     const buffers=new Set<T.BufferGeometry>();
     for(const node of group.children){
       if(node instanceof T.InstancedMesh)node.dispose();
-      if(node instanceof T.Mesh)buffers.add(node.geometry);
+      if(node instanceof T.Mesh || node instanceof T.Points)buffers.add(node.geometry);
     }
     for(const geometry of buffers)geometry.dispose();
   }};

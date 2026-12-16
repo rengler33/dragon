@@ -1,12 +1,13 @@
-import { Box3 } from 'three';
+import { Box3, Mesh } from 'three';
 import { expect, it } from 'vitest';
 import { Dragon } from '../src/game/dragon';
-import { roster } from '../src/game/roster';
+import { roster, styles } from '../src/game/roster';
 import { wrap } from '../src/game/chooser';
 
 it('offers 20 distinct choices and wraps in both directions', () => {
   expect(new Set(roster.map(b => b.name)).size).toBe(20);
   expect(new Set(roster.map(b => b.family)).size).toBe(3);
+  expect(new Set(roster.map(b => styles[b.name].icon)).size).toBe(roster.length);
   expect(wrap(-1)).toBe(19);
   expect(wrap(20)).toBe(0);
 });
@@ -25,4 +26,23 @@ it('builds and animates every dragon with and without its rider', () => {
       dragon.dispose();
     }
   }
+});
+
+it('gives each dragon distinct geometry even without colors or a rider', () => {
+  const shapes = new Set<string>();
+  for (const breed of roster) {
+    const dragon = new Dragon(breed, false);
+    const dimensions: number[] = [];
+    dragon.group.traverse(part => {
+      if (!(part instanceof Mesh)) return;
+      const geometry = part.geometry;
+      geometry.computeBoundingBox();
+      const { min, max } = geometry.boundingBox;
+      dimensions.push(geometry.getAttribute('position').count, ...min.toArray(), ...max.toArray());
+    });
+    expect(dimensions.every(Number.isFinite)).toBe(true);
+    shapes.add(dimensions.join(','));
+    dragon.dispose();
+  }
+  expect(shapes.size).toBe(roster.length);
 });

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { createFlightState, stepFlight } from '../src/game/flight';
+import { createFlightState, FLIGHT, stepFlight } from '../src/game/flight';
 import { caveAt, FIRST_CAVE, guideCave, TUNNEL } from '../src/world/discoveries';
 import { skirtIslands } from '../src/world/islands';
 import { flightFloor, forestAt, heightAt, villageAt } from '../src/world/terrain';
@@ -25,7 +25,8 @@ it('guides off-centre approaches through either portal at boost speed', () => {
     for (let k=0;k<960;k++) {
       const before = { ...s };
       stepFlight(s,{steerX:0,steerY:0,boost:1},1/60,flightFloor,skirtIslands);
-      expect(Math.hypot(s.x-before.x,s.y-before.y,s.z-before.z)).toBeLessThan(1.6);
+      // Allow the same 13% margin for lateral guidance at the portal.
+      expect(Math.hypot(s.x-before.x,s.y-before.y,s.z-before.z)).toBeLessThan(FLIGHT.boostSpeed * 1.13 / 60);
       if (Math.abs(s.z-FIRST_CAVE.z)<TUNNEL.halfLength) {
         expect(Math.hypot(s.x,s.y-FIRST_CAVE.y)).toBeLessThan(43);
       }

@@ -24,6 +24,11 @@ export const destinations = [
   { name: 'Blue Glacier', icon: '🧊', x: -12000, z: -15190, altitude: 106 },
   { name: 'Baobab Lane', icon: '🌳', x: 20000, z: 16770, altitude: 82 },
   { name: 'Flamingo Lake', icon: '🦩', x: 4000, z: 32660, altitude: 68 },
+  { name: 'Aurora River', icon: '🌌', x: 36000, z: 770, altitude: 91 },
+  { name: 'Thunder Falls', icon: '🌈', x: -28000, z: -15240, altitude: 222 },
+  { name: 'Golden Steps', icon: '🌾', x: -28000, z: 16680, altitude: 202 },
+  { name: 'Prism Basin', icon: '♨️', x: 4000, z: -31280, altitude: 232 },
+  { name: 'Heart Reef', icon: '🪸', x: 20000, z: 32800, altitude: 415 },
 ] as const;
 
 export type Destination = typeof destinations[number];

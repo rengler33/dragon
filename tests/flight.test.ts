@@ -43,10 +43,10 @@ describe('controls', () => {
     expect(Math.abs(s.yaw - yaw)).toBeLessThan(0.001);
   });
 
-  it('cruises at 60 metres per second without input', () => {
+  it('cruises at 90 metres per second without input', () => {
     const s = createFlightState(0, 200, 0);
     for (let i = 0; i < 60; i++) stepFlight(s, HANDS_OFF, 1 / 60, flat);
-    expect(s.z).toBeCloseTo(-60);
+    expect(s.z).toBeCloseTo(-90);
     expect(FLIGHT.boostSpeed).toBeGreaterThan(s.speed);
     expect(FLIGHT.travelSpeed).toBe(150);
   });

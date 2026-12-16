@@ -1,3 +1,4 @@
+import { fallsLip, mineralRadius, reefBed, riceLevel } from './naturalSites';
 import { climateAt } from './climate';
 import { shoreDistance } from './continents';
 import { bayHeight } from './coasts';
@@ -31,7 +32,13 @@ const reserves=[
   {kind:'icefall',x:-12000,z:-16000,sky:0xbad4e8,ground:[.57,.79,.94]},
   {kind:'baobabs',x:20000,z:16000,sky:0xffc07d,ground:[.54,.29,.074]},
   {kind:'flamingos',x:4000,z:32000,sky:0xffd1c8,ground:[.42,.48,.18]},
+  {kind:'aurora',x:36000,z:0,sky:0x182957,ground:[.43,.6,.84]},
+  {kind:'falls',x:-28000,z:-16000,sky:0xbde3ee,ground:[.11,.28,.08]},
+  {kind:'paddies',x:-28000,z:16000,sky:0xffdfb2,ground:[.31,.46,.064]},
+  {kind:'geysers',x:4000,z:-32000,sky:0xa1d3ee,ground:[.7,.59,.42]},
+  {kind:'reef',x:20000,z:32000,sky:0x87d7f4,ground:[.76,.66,.39]},
 ] as const;
+export const isReserve=(zone:District)=>reserves.some(d=>d.kind===zone.kind);
 type Template=typeof types[number]|typeof reserves[number];
 export type District=Omit<Template,'x'|'z'> & {
   x:number; z:number; seed:number; phase:number; stretch:number; width:number;
@@ -148,6 +155,34 @@ export function districtHeight(x:number,z:number,base:number){
   const wave=Math.sin(u/78+Math.cos(v/96))*Math.cos(v/112);
   let h:number;
   switch(zone.kind){
+    case 'aurora': {
+      const channel=Math.abs(dx-63*Math.sin(dz/137+phase));
+      h=-13+smoothstep(94,166,channel)*(31+wave*12)+smoothstep(294,860,channel)*(93+78*wave);
+      break;
+    }
+    case 'falls': {
+      const lip=fallsLip(dx,phase);
+      const cliff=smoothstep(8,-13,dz-lip);
+      const banks=smoothstep(500,620,Math.abs(dx));
+      const gorge=smoothstep(115,212,Math.abs(dx+54*Math.sin(dz/83)))*smoothstep(135,299,dz);
+      h=-24+cliff*193+(1-cliff)*gorge*(137+41*wave)+banks*(51+wave*42)
+        +cliff*smoothstep(-510,-730,dz)*(42+23*wave);
+      break;
+    }
+    case 'paddies': {
+      const q=riceLevel(dx,dz,phase);
+      const step=Math.floor(q),f=q-step;
+      h=8+17*(step+smoothstep(.80,1,f))+smoothstep(620,920,r)*(69+64*wave)
+        -17*smoothstep(41,10,Math.abs(dx-62*Math.sin(dz/157+phase)-19*Math.sin(dz/64)));
+      break;
+    }
+    case 'geysers': {
+      const d=mineralRadius(dx,dz,phase);
+      h=-29+33*smoothstep(.48,1.1,d)+smoothstep(1.36,2.8,d)*(24+17*wave)
+        +smoothstep(470,930,r)*(147+88*wave);
+      break;
+    }
+    case 'reef': h=reefBed(dx,dz,phase);break;
     case 'dunes': {
       // Offset crescent crests and steepen the lee side of each dune.
       const w=dx/65+phase+.46*Math.sin(dz/124);

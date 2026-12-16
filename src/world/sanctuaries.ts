@@ -13,7 +13,7 @@ import { chimneySeed,crossings,layout,rand } from './districtLayout';
 import * as T from 'three';
 import { Parts } from '../game/parts';
 import type { Point } from '../game/dragonSurfaces';
-import { districtAt, districts, nearestProvince, nearestDistrict, type District } from './districts';
+import { districtAt, districts, isReserve, nearestProvince, nearestDistrict, type District } from './districts';
 import { groundAt } from './terrain';
 
 
@@ -106,9 +106,7 @@ function saltSpiral(zone:District){
 
 function build(zone:District){
   const group=new T.Group();
-  if(zone.kind==='dunes'||zone.kind==='windows'||zone.kind==='icefall'||
-     zone.kind==='baobabs'||zone.kind==='flamingos'||zone.kind==='redwoods'||zone.kind==='pillars'||zone.kind==='socotra'||
-     zone.kind==='basalt'||zone.kind==='springs')return natureReserve(group,zone);
+  if(isReserve(zone))return natureReserve(group,zone);
   if(zone.kind==='grove')return fireflyWood(group,zone);
   if(zone.kind==='bay')return bay(group,zone);
   if(zone.kind==='caldera')return caldera(group,zone);

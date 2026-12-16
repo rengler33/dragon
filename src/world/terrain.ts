@@ -201,6 +201,11 @@ export function flightFloor(x: number, z: number): number {
     floor+=Math.max(0,hut.y+10-floor)*smoothstep(45,12,d);
   }
   const district=districtAt(x,z);
+  if(district?.zone.kind==='falls'){
+    // Keep a low approach above the waterfall lip and the upper river.
+    floor=Math.max(floor,178*smoothstep(244,55,district.dz)*
+      smoothstep(-855,-670,district.dz)*smoothstep(662,545,Math.abs(district.dx)));
+  }
   if(district?.zone.kind==='bay'){
     const {dx,dz,zone,weight}=district;
     const kind=coast(zone);

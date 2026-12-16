@@ -46,7 +46,8 @@ scene.add(garden.group);
 
 const camera = new THREE.PerspectiveCamera(60, 1, 0.5, VIEW_DISTANCE * 1.6);
 
-scene.add(new THREE.HemisphereLight(0xdff1ff, 0x6f8f5a, 1.5));
+const fill=new THREE.HemisphereLight(0xdff1ff, 0x6f8f5a, 1.5);
+scene.add(fill);
 const sun = new THREE.DirectionalLight(0xfff2d6, 2.2);
 sun.position.set(0.5, 1, 0.35);
 scene.add(sun);
@@ -59,20 +60,29 @@ const sky = new THREE.Mesh(
     depthWrite: false,
     depthTest: false,
     fog: false,
-    uniforms: { horizon: { value: HORIZON }, zenith: { value: ZENITH } },
+    uniforms: { night:{value:0}, horizon: { value: HORIZON }, zenith: { value: ZENITH } },
     vertexShader: /* glsl */ `
-      varying float vUp;
+      varying vec3 direction;
       void main() {
-        vUp = normalize(position).y;
+        direction = position;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
       }`,
     fragmentShader: /* glsl */ `
       uniform vec3 horizon;
       uniform vec3 zenith;
-      varying float vUp;
+      varying vec3 direction;
+      uniform float night;
       void main() {
-        float t = pow(clamp(vUp, 0.0, 1.0), 0.6);
-        gl_FragColor = vec4(mix(horizon, zenith, t), 1.0);
+        vec3 dir=normalize(direction);
+        float t = pow(clamp(dir.y, 0.0, 1.0), 0.6);
+        vec3 color=mix(horizon,zenith,t);
+        if(night>0.){
+          vec2 uv=dir.xz/(1.+max(0.,dir.y))*226.;
+          float star=fract(sin(dot(floor(uv),vec2(41.51,17.87)))*14672.);
+          float spot=length(fract(uv)-.5);
+          color+=night*smoothstep(.0,.13,dir.y)*step(.951,star)*(1.-smoothstep(.02,.19,spot));
+        }
+        gl_FragColor = vec4(color, 1.0);
         #include <colorspace_fragment>
       }`,
   }),
@@ -92,7 +102,9 @@ const sanctuaries=new Sanctuaries();
 scene.add(sanctuaries.group);
 const ocean=new THREE.Color(0x3f9fd8);
 const polarSea=new THREE.Color(0x285c92);
-const waters={dunes:new THREE.Color(0x06b6c7),windows:ocean,icefall:new THREE.Color(0x27749b),baobabs:ocean,flamingos:new THREE.Color(0x4ea5ae),redwoods:new THREE.Color(0x227879),pillars:new THREE.Color(0x218681),basalt:new THREE.Color(0x1e6380),socotra:new THREE.Color(0x18b8c7),springs:ocean,grove:ocean,bay:new THREE.Color(0x118f99),caldera:new THREE.Color(0x21bcb5),forge:ocean,fjord:new THREE.Color(0x257f9e),river:new THREE.Color(0x359d98),marsh:new THREE.Color(0x33756c),surf:new THREE.Color(0x175da4),salt:new THREE.Color(0xeb83a0),spire:ocean,chimneys:ocean};
+const waters={aurora:new THREE.Color(0x182e58),falls:new THREE.Color(0x258d94),
+  paddies:new THREE.Color(0x639c86),geysers:new THREE.Color(0x0563b4),reef:new THREE.Color(0x05b6cf),
+  dunes:new THREE.Color(0x06b6c7),windows:ocean,icefall:new THREE.Color(0x27749b),baobabs:ocean,flamingos:new THREE.Color(0x4ea5ae),redwoods:new THREE.Color(0x227879),pillars:new THREE.Color(0x218681),basalt:new THREE.Color(0x1e6380),socotra:new THREE.Color(0x18b8c7),springs:ocean,grove:ocean,bay:new THREE.Color(0x118f99),caldera:new THREE.Color(0x21bcb5),forge:ocean,fjord:new THREE.Color(0x257f9e),river:new THREE.Color(0x359d98),marsh:new THREE.Color(0x33756c),surf:new THREE.Color(0x175da4),salt:new THREE.Color(0xeb83a0),spire:ocean,chimneys:ocean};
 const transport=new Transport();
 scene.add(transport.group);
 scene.add(chunks.group, flocks.group, flyby.group, magic.group);
@@ -184,7 +196,10 @@ function frame(now: number): void {
   });
   dragon.update(dt, state);
   const family = dragon.breed.family;
-  chase.update(dt, state, flightFloor, family === 'river' ? 9 : family === 'wyvern' ? 4 : 2);
+  const district=districtAt(state.x,state.z);
+  const overlook=district?.zone.kind==='reef'
+    ? .85*district.weight*THREE.MathUtils.smoothstep(state.y,90,380) : 0;
+  chase.update(dt, state, flightFloor, family === 'river' ? 9 : family === 'wyvern' ? 4 : 2, overlook);
   keepCameraClear(camera.position,state);
   avoidAirship(camera.position,worldTime+dt,0);
   garden.avoid(camera.position,worldTime+dt,0,state.yaw);
@@ -197,7 +212,11 @@ function frame(now: number): void {
   magic.update(dt,worldTime,state);
   transport.update(state.x,state.z,worldTime);
   sanctuaries.update(state.x,state.z,worldTime);
-  const district=districtAt(state.x,state.z);
+  const night=district?.zone.kind==='aurora'?district.weight:0;
+  sky.material.uniforms.night.value=night;
+  sun.intensity=2.2-1.98*night;
+  fill.intensity=1.5-.83*night;
+  chunks.seaMaterial.uniforms.night.value=night;
   chunks.seaMaterial.uniforms.tint.value.copy(ocean);
   if(district){
     const style=district.zone.kind==='bay'?coast(district.zone):null;

@@ -7,7 +7,7 @@ import { detailTexture } from './terrainMaterial';
 export function seaSurface(){
   return new T.ShaderMaterial({
     fog:true,transparent:true,
-    uniforms:{...T.UniformsUtils.clone(T.UniformsLib.fog),clock:{value:0},
+    uniforms:{...T.UniformsUtils.clone(T.UniformsLib.fog),clock:{value:0},night:{value:0},
       tint:{value:new T.Color()},grain:{value:detailTexture()}},
     vertexShader:`
       #include <fog_pars_vertex>
@@ -30,6 +30,7 @@ export function seaSurface(){
       #include <fog_pars_fragment>
       uniform float clock;
       uniform vec3 tint;
+      uniform float night;
       uniform sampler2D grain;
       varying vec2 uvSea;
       varying float depth;
@@ -51,6 +52,10 @@ export function seaSurface(){
         color=mix(color,vec3(.64,.88,1.),.38*pow(1.-max(0.,dot(view,n)),4.));
         float surf=(1.-smoothstep(.1,2.9,d))*(.62+.38*sin(d*4.-clock*2.6+a.r*9.));
         color=mix(color,vec3(.88,1.,.98),surf);
+        if(night>0.){
+          float glow=sin(uvSea.x*.029+sin(uvSea.y*.016)+clock*.4+a.g*1.9);
+          color=mix(color,vec3(.006,.024,.09)+vec3(.012,.21,.16)*pow(.5+.5*glow,4.),night);
+        }
         gl_FragColor=vec4(color,mix(.47,.98,smoothstep(0.,27.,d))+.18*surf);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

@@ -1,3 +1,4 @@
+import { mineralRadius, riceLevel, riceCrop } from './naturalSites';
 import { coast } from './coasts';
 import { meadowFarmAt } from './farms';
 import { districtAt } from './districts';
@@ -210,6 +211,33 @@ export function terrainColor(wx: number, wz: number, h: number, ny: number, shap
   if(district){
     const {zone,weight}=district;
     c=mix(c,mix(zone.ground,[0.05,0.04,0.08],tint*0.35),weight);
+    const {dx,dz}=district;
+    if(zone.kind==='paddies'){
+      const q=riceLevel(dx,dz,zone.phase),f=q%1;
+      const planted=riceCrop(dx,dz,q,zone.seed);
+      const crop:RGB=planted<.19?[.24,.51,.48]:planted<.53?[.8,.62,.056]:[.33,.59,.057];
+      const rows=mix(crop,[.37,.42,.09],.14+.14*Math.cos(q*35));
+      const rim=mix([.21,.103,.046],[.15,.27,.036],smoothstep(.55,.91,ny));
+      const fieldColor=mix(rows,rim,smoothstep(.68,.83,f));
+      c=mix(c,mix(fieldColor,[.06,.21,.036],smoothstep(627,826,district.r)),weight);
+    }
+    if(zone.kind==='geysers'){
+      const d=mineralRadius(dx,dz,zone.phase);
+      const streak=d+.13*simplex2(wx/16,wz/16,17)+.05*Math.sin(74*Math.atan2(dx,dz-135));
+      let mineral=mix([.01,.37,.46],[.54,.75,.03],smoothstep(.87,1.05,d));
+      mineral=mix(mineral,[1,.49,.008],smoothstep(1.04,1.13,d));
+      mineral=mix(mineral,[.82,.145,.008],smoothstep(1.12,1.33,streak));
+      mineral=mix(mineral,[.91,.75,.52],smoothstep(1.42,1.75,streak));
+      c=mix(c,mix(mineral,[.16,.32,.066],smoothstep(1.85,2.6,d)),weight);
+    }
+    if(zone.kind==='falls'){
+      c=mix(c,mix([.105,.077,.061],[.11,.29,.045],smoothstep(.55,.94,ny)),weight);
+    }
+    if(zone.kind==='reef'){
+      const patch=simplex2(wx/14,wz/14,34)+.7*simplex2(wx/6,wz/6,27);
+      const coral=mix([.25,.13,.27],[.99,.42,.2],smoothstep(-.85,.85,patch));
+      c=mix(c,mix(coral,[.94,.84,.53],smoothstep(-6,.2,h)),weight);
+    }
     if(zone.kind==='dunes'){
       const ripple=Math.sin(wx*.33+wz*.76+2*Math.sin(wx/15));
       c=mix(c,mix([.65,.44,.25],[1,.95,.79],smoothstep(-2,16,h)*(.93+.06*ripple)),weight);

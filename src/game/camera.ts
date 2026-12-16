@@ -28,7 +28,7 @@ export class ChaseCamera {
     this.yaw = s.yaw;
   }
 
-  update(dt: number, s: FlightState, groundAt: GroundFn, extraDistance = 0): void {
+  update(dt: number, s: FlightState, groundAt: GroundFn, extraDistance = 0, overlook = 0): void {
     this.yaw += angleDelta(this.yaw, s.yaw) * (1 - Math.exp(-2.6 * dt));
     this.pitch += (s.pitch * 0.55 - this.pitch) * (1 - Math.exp(-2.2 * dt));
 
@@ -39,11 +39,13 @@ export class ChaseCamera {
     );
     // Ease the chase distance with the field of view when boost stops for a hover.
     const distance = (17 + extraDistance + (this.fov - 60) * 4 / 9) / Math.min(1, this.camera.aspect);
-    const cosPitch = Math.cos(this.pitch);
+    // Lift the chase camera over aerial landmarks while keeping the rider framed.
+    const pitch = this.pitch - overlook;
+    const cosPitch = Math.cos(pitch);
     const cam = this.camera;
     cam.position.set(
       s.x + Math.sin(this.yaw) * cosPitch * distance,
-      s.y - Math.sin(this.pitch) * distance + 5.5,
+      s.y - Math.sin(pitch) * distance + 5.5,
       s.z + Math.cos(this.yaw) * cosPitch * distance,
     );
     const floor = groundAt(cam.position.x, cam.position.z) + 2.5;
@@ -52,9 +54,9 @@ export class ChaseCamera {
     // Look a little ahead of the dragon, so there is more view in front of it.
     const ahead = 12;
     this.target.set(
-      s.x - Math.sin(s.yaw) * ahead,
-      s.y + Math.sin(s.pitch * 0.5) * ahead + 1.5,
-      s.z - Math.cos(s.yaw) * ahead,
+      s.x - Math.sin(s.yaw) * ahead * Math.cos(overlook),
+      s.y + Math.sin(s.pitch * 0.5 - overlook) * ahead + 1.5,
+      s.z - Math.cos(s.yaw) * ahead * Math.cos(overlook),
     );
     cam.up.set(0, 1, 0);
     cam.lookAt(this.target);

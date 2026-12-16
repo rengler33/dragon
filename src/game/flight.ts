@@ -35,8 +35,8 @@ export interface FlightState {
 }
 
 export const FLIGHT = {
-  cruiseSpeed: 60,
-  boostSpeed: 85,
+  cruiseSpeed: 90,
+  boostSpeed: 115,
   travelSpeed: 150,
   /** Speed gained in a full dive and lost in a full climb. */
   pitchSpeedGain: 8,

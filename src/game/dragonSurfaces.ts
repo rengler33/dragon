@@ -1,5 +1,5 @@
 import * as T from 'three';
-import type { Breed } from './roster';
+import { styles,type Breed } from './roster';
 
 export type Point = [number, number, number];
 const tau = 2 * Math.PI;
@@ -56,12 +56,14 @@ export function sweep(points: Point[], start: number, end: number, base: number,
 
 export function sail(b: Breed, wrist: Point, left: Point, right: Point, panel: number) {
   const skin = new T.Color(b.skin), fin = new T.Color(b.fin), rim = new T.Color(b.belly);
+  const accent=new T.Color(styles[b.name].accent);
   const long = b.family === 'wyvern';
   // The outer edge bows inward between fingers. A raised centre gives
   // the membrane volume even in silhouette during the upstroke.
   const membrane = surface(28, 42, (u, v, color) => {
     const arch = Math.sin(Math.PI * u);
-    const t = v * (1 - arch * v * (long ? 0.19 : 0.12));
+    const notch=b.name==='Thistle'||b.name==='Frost'?.29:b.name==='Peach'||b.name==='Berry'?-.13:long?.19:.12;
+    const t = v * (1 - arch * v * notch);
     const x = lerp(wrist[0], lerp(left[0], right[0], u), t);
     const y = lerp(wrist[1], lerp(left[1], right[1], u), t) + 0.23 * arch * Math.sin(Math.PI * v);
     const z = lerp(wrist[2], lerp(left[2], right[2], u), t);
@@ -70,10 +72,53 @@ export function sail(b: Breed, wrist: Point, left: Point, right: Point, panel: n
     const border = 0.86 + 0.05 * Math.cos(u * tau);
     color.lerp(skin, T.MathUtils.smoothstep(v-border, -0.035, 0.025) * (long ? 0.76 : 0.54));
     if (v > 0.97) color.lerp(rim, 0.88);
-    const mark = Math.hypot((u - 0.5) * 4.8, (v - 0.66) * 9);
-    if ((panel + b.crest) % 2 === 0 && mark < 1) {
-      color.lerp(mark < 0.5 ? skin : rim, 0.68);
-    } else if (b.crest === 2 && Math.abs(v - border + 0.18) < 0.03) color.lerp(rim, 0.75);
+    const x0=(u-.5)*2, y0=(v-.62)*4;
+    const spot=Math.hypot(x0,y0);
+    const wave=v+.05*Math.cos(11*u+panel);
+    switch(b.name){
+      case 'Clover':
+        if(Math.hypot(Math.abs(x0)-.22,Math.abs(y0)-.22)<.24)color.copy(accent);
+        break;
+      case 'Bluebell':
+        if(spot<.71)color.copy(spot<.32?rim:spot<.49?skin:accent);
+        if(v>.78&&Math.cos(19*u)>.27)color.lerp(rim,.78);
+        break;
+      case 'Ember':
+        color.lerp(accent,T.MathUtils.smoothstep(v+.21*Math.cos(16*u+5*v)+.11*Math.cos(28*u),.5,.92));
+        break;
+      case 'Storm':
+        if(Math.abs(v-.64+.12*Math.abs(4*u-2)-.18*Math.abs(2*u-.65))<.052)color.copy(accent);
+        break;
+      case 'Peach':
+        if(Math.hypot(x0,y0+.29*Math.sqrt(Math.abs(x0)))<.6)color.copy(accent);
+        break;
+      case 'Thistle':
+        if(Math.abs(x0)+Math.abs(y0)<.82)color.copy(Math.abs(x0)+Math.abs(y0)<.51?accent:rim);
+        break;
+      case 'Honey':
+        color.lerp(rim,.62);
+        if(Math.cos(v*32+3*arch)>.88)color.lerp(accent,.68);
+        break;
+      case 'Fern':
+        if(Math.abs(x0)<.06||Math.cos(29*v-4*Math.abs(x0))>.68)color.lerp(accent,.73);
+        break;
+      case 'Plum':
+        if(spot<.73)color.copy(spot<.23?skin:spot<.43?accent:spot<.58?rim:skin);
+        break;
+      case 'Copper':
+        if(Math.abs(wave-.71)<.058||Math.abs(wave-.47)<.026)color.copy(accent);
+        break;
+      case 'Pip':
+        if(spot<.42||Math.hypot(Math.abs(x0)-.52,y0-.66)<.2)color.copy(accent);
+        break;
+      case 'Frost':
+        if(Math.abs(x0)<.062||Math.abs(y0-1.55*Math.abs(x0))<.1||Math.abs(y0+1.55*Math.abs(x0))<.1)color.copy(spot<.46?rim:accent);
+        break;
+      case 'Berry':
+        color.lerp(skin,.8);
+        if(spot<.42||Math.hypot(Math.abs(x0)-.51,y0-.73)<.23)color.copy(accent);
+        break;
+    }
     color.multiplyScalar(0.9 + 0.065*Math.cos((u + 0.06*Math.sin(v*8))*65));
     return [x, y, z];
   });

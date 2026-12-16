@@ -65,6 +65,15 @@
       button:active { scale: .92; }
       #choose { right: max(18px, env(safe-area-inset-right)); top: 18px; width: 52px; height: 52px; font-size: 29px; }
       #chooser { position: fixed; inset: 0; }
+      #dragon-name {
+        position: absolute; top: max(6%, env(safe-area-inset-top)); left: 50%;
+        transform: translateX(-50%); display: flex; align-items: center; gap: .34em;
+        font: 800 clamp(24px, 4.8vmin, 54px)/1.15 ui-rounded, 'Avenir Next', system-ui;
+        letter-spacing: -.035em; color: #183958; text-shadow: 0 2px 8px #ffffff8a;
+        pointer-events: none;
+      }
+      #dragon-name span:first-child { font-size: .91em; }
+      @media (max-width: 610px) and (orientation: portrait) { #dragon-name { top: 16%; } }
       #prev, #next { bottom: 12%; }
       #prev { left: 12%; }
       #next { right: 12%; }
@@ -131,6 +140,7 @@
     <canvas id="game"></canvas>
     <button id="choose" title="Choose a dragon (C or Y)" aria-label="Choose a dragon">🐲</button>
     <div id="chooser" hidden role="dialog">
+      <div id="dragon-name" aria-live="polite"><span aria-hidden="true"></span><span></span></div>
       <button id="jump" aria-haspopup="dialog">🗺️ Jump<small>J / X</small></button>
       <dialog id="places" aria-labelledby="places-title">
         <header>

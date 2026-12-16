@@ -1,6 +1,6 @@
 export type Family = 'puff' | 'river' | 'wyvern';
 export interface Breed {
-  name: string;
+  name: DragonName;
   family: Family;
   skin: number;
   belly: number;
@@ -9,7 +9,7 @@ export interface Breed {
   span: number;
 }
 
-function breed(name: string, family: Family, skin: number, belly: number, fin: number, crest: number, span: number): Breed {
+function breed<N extends string>(name: N, family: Family, skin: number, belly: number, fin: number, crest: number, span: number) {
   return { name, family, skin, belly, fin, crest, span };
 }
 
@@ -35,3 +35,32 @@ export const roster = [
   breed('Berry', 'puff', 0xca3160, 0xffdbac, 0x803f99, 1, 1.05),
   breed('Sunbeam', 'river', 0xe9b431, 0xfff2ce, 0xfa7e41, 0, 1),
 ];
+
+export type DragonName = typeof roster[number]['name'];
+
+// Identity stays keyed to the saved name, independent of carousel order.
+function style(icon:string, accent:number, tempo:number, sway:number, tilt:number) {
+  return {icon,accent,tempo,sway,tilt};
+}
+export const styles = {
+  Clover:   style('🍀',0x92e661,4.5,.086,.13),
+  Petal:    style('🌸',0xfff2ef,3.2,.168,.16),
+  Ember:    style('🔥',0xffd339,3.8,.082,.045),
+  Bluebell: style('🦋',0x42edff,5.8,.106,.18),
+  Willow:   style('🌿',0xbbed68,2.45,.215,.07),
+  Storm:    style('⚡',0xffec68,3.45,.055,.035),
+  Peach:    style('🍑',0xffdb85,4.15,.113,.19),
+  Snowdrop: style('❄️',0xffffff,2.85,.175,.09),
+  Thistle:  style('🪻',0xef92ff,3.9,.09,.1),
+  Honey:    style('🐝',0x4d2534,8.2,.115,.21),
+  Coral:    style('🪸',0xffb39a,3.55,.19,.16),
+  Fern:     style('🪶',0xdafa70,2.85,.098,.105),
+  Plum:     style('🦚',0x45efdb,3.85,.13,.15),
+  Moon:     style('🌙',0xfff2a7,2.15,.154,.08),
+  Copper:   style('🛡️',0x59d6ba,2.65,.048,.04),
+  Pip:      style('🌱',0xe3fc5b,6.1,.15,.23),
+  Lagoon:   style('🐠',0xf687b7,3.75,.235,.13),
+  Frost:    style('💎',0x8afaff,3.05,.069,.06),
+  Berry:    style('🐞',0x311546,5.4,.103,.175),
+  Sunbeam:  style('☀️',0xfff68d,3.3,.21,.14),
+} satisfies Record<DragonName, ReturnType<typeof style>>;

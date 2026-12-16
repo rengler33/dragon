@@ -1,5 +1,5 @@
 import { fjordAxis, riverBend, riverBridges, type District } from './districts';
-import { groundAt } from './terrain';
+import { groundAt, heightAt } from './terrain';
 import { hash01 } from './noise';
 
 export const rand=(i:number,k=0)=>hash01(i,k,9123);
@@ -30,7 +30,31 @@ export function layout(zone:District) {
   function add(kind:Plant['kind'],x:number,z:number,scale:number,yaw:number,height:number,radius:number,variant=0,y=groundAt(zone.x+x,zone.z+z)){
     list.push({kind,x,z,scale,yaw,height:height*scale,radius:radius*scale,variant,y});
   }
-  if(zone.kind==='baobabs'){
+  if(zone.kind==='aurora'||zone.kind==='falls'||zone.kind==='paddies'||zone.kind==='geysers'||zone.kind==='reef'){
+    const count=zone.kind==='aurora'?1900:zone.kind==='reef'?2500:1000;
+    for(let i=0;i<count;i++){
+      const x=roll(i,27)*1780-890,z=roll(i,28)*1780-890,r=Math.hypot(x,z);
+      if(r>895)continue;
+      const h=heightAt(zone.x+x,zone.z+z);
+      if(zone.kind==='reef'){
+        if(h< -14||h> -2)continue;
+        add('rock',x,z,.56+roll(i,9)*.89,i,0,0,i%4,Math.min(-7,h));
+        continue;
+      }
+      if(h<3 || Math.abs(x)<90)continue;
+      const scale=.55+roll(i,32)*.8;
+      if(zone.kind==='paddies'&&r<651){
+        if(h<21||i%3||list.some(p=>Math.hypot(x-p.x,z-p.z)<71))continue;
+        if([[12,10],[-12,10],[12,-10],[-12,-10]].some(([u,v])=>
+          Math.abs(heightAt(zone.x+x+u,zone.z+z+v)-h)>2))continue;
+        add('lodge',x,z,.9+roll(i,58)*.21,x>0?-1.4:1.4,34,19,5,h);
+        continue;
+      }
+      if(zone.kind==='falls' && (h<80||(z<100&&h<182)))continue;
+      if(zone.kind==='geysers'&&h<35)continue;
+      add('tree',x,z,scale,i,58,14,i%4,h);
+    }
+  }else if(zone.kind==='baobabs'){
     for(let i=0;i<280;i++){
       const z=i<28?Math.floor(i/2)*112-730:roll(i,80)*1600-800;
       const side=i%2?1:-1;
