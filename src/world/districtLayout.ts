@@ -71,6 +71,8 @@ export function layout(zone:District) {
       if(forest && Math.abs(Math.abs(x)-341-51*Math.sin(z/151))<46)continue;
       const scale=(peaks?.52:forest?.68:.53)+roll(i,19)*(peaks?.87:.66);
       const clearance=(peaks?58:forest?24:39)*scale;
+      // Reserve the river corridor for the full span of the resident Sunwing.
+      if(peaks && !zone.seed && Math.abs(x)-clearance<122)continue;
       if(list.some(p=>(p.x-x)**2+(p.z-z)**2<(clearance+p.radius)**2))continue;
       const y=groundAt(zone.x+x,zone.z+z);
       if(y<4)continue;

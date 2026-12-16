@@ -2,7 +2,7 @@ import * as T from 'three';
 import { Parts } from '../game/parts';
 import { loft,sweep } from '../game/dragonSurfaces';
 import { sailFleet, vessel } from './vessels';
-import { whalePair } from './skyWhales';
+import { whale } from './whale';
 import { marineSite,seaCell,type Encounter,type MarineSite } from './marineSites';
 
 const mat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
@@ -58,9 +58,9 @@ function wreck(){
 function model(kind:Encounter){
   const group=new T.Group();
   if(kind==='whale'){
-    const whale=whalePair().children[0];
-    whale.scale.setScalar(.63);
-    group.add(whale);
+    const adult=whale();
+    adult.scale.setScalar(.63);
+    group.add(adult);
   }else if(kind==='pod'){
     const d=dolphin();
     for(let i=0;i<5;i++)group.add(d.clone());
@@ -92,7 +92,6 @@ function animate(group:T.Group,site:MarineSite,t:number){
       body.position.y=-8+22*Math.max(0,Math.sin(leap))**2;
       body.rotation.x=Math.max(0,Math.sin(leap))*Math.cos(leap)*1.6;
       body.children[2].rotation.x=.32*Math.sin(2*leap);
-      body.children[3].visible=false;
     }else if(kind==='turtle'){
       body.position.y=-1+.76*Math.sin(t);
       body.children.forEach((fin,k)=>fin.rotation.z=(k?1:-1)*.47*Math.sin(1.6*t));

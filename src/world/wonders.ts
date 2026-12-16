@@ -4,7 +4,7 @@ import { roadDistance } from './roads';
 import { groundAt, regionIndex, REGION, WORLD_SEED } from './terrain';
 
 export interface Wonder {
-  kind: 'tree' | 'rainbow' | 'whales';
+  kind: 'tree' | 'rainbow' | 'sunwing';
   x: number;
   y: number;
   z: number;
@@ -38,9 +38,20 @@ function populate(i: number,j: number): Wonder[] {
       high=Math.max(high,groundAt(x+side*offset,z));
     result.push({kind:'rainbow',x,y:high+220,z,variant:0});
   }
-  if (Math.hypot(i,j)>2 && roll(6)<0.034 && groundAt(x,z)<50) {
-    const floor = groundAt(x+72,z+921);
-    if (!wildZone(x+72,z+921,250) && floor<150) result.push({kind:'whales',x:x+72,y:308+roll(7)*84,z:z+921,variant:1});
+  // A resident glides down the central river at Sky Pillars.
+  if (regionIndex(20000)===i && j===0) {
+    result.push({kind:'sunwing',x:20000,y:275,z:0,variant:0});
+  } else if (Math.hypot(i,j)>2 && roll(6)<0.034 && groundAt(x,z)<50) {
+    const cx=x+72,cz=z+680;
+    if(!wildZone(cx,cz,480)){
+      let high=0;
+      for(let k=0;k<24;k++){
+        const a=k*Math.PI/12;
+        high=Math.max(high,groundAt(cx+318*Math.cos(a),cz+222*Math.sin(a)));
+      }
+      if(high<390)result.push({kind:'sunwing',x:cx,y:Math.max(high+165,225+roll(7)*110),
+        z:cz,variant:Math.floor(roll(8)*3)});
+    }
   }
   return result;
 }

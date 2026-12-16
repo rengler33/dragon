@@ -46,15 +46,15 @@ it('has a bridge over open water and connected treehouses near home',()=>{
   expect(spans.filter(s=>groundAt(s.mx,s.mz)===0).length).toBeGreaterThan(4);
 });
 
-it('keeps whales rare and away from the starting route',()=>{
-  let pods=0;
+it('keeps sunwings rare and away from the starting route',()=>{
+  let sightings=0;
   for(let i=-20;i<=20;i++) for(let j=-20;j<=20;j++){
-    if(!wonders(i,j).some(w=>w.kind==='whales')) continue;
+    if(!wonders(i,j).some(w=>w.kind==='sunwing')) continue;
     expect(Math.hypot(i,j)).toBeGreaterThan(2);
-    pods++;
+    sightings++;
   }
-  expect(pods).toBeGreaterThan(0);
-  expect(pods).toBeLessThan(50);
+  expect(sightings).toBeGreaterThan(0);
+  expect(sightings).toBeLessThan(50);
 });
 
 it('leaves long clear spells around passing rain',()=>{

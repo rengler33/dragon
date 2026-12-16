@@ -4,7 +4,7 @@ import * as T from 'three';
 import { hash01, smoothstep } from './noise';
 import { regionIndex } from './terrain';
 import { greatTree } from './greatTree';
-import { animateWhales, whalePair } from './skyWhales';
+import { sunwing, flySunwing } from './sunwing';
 import { wonders, type Wonder } from './wonders';
 import type { FlightState } from '../game/flight';
 
@@ -108,7 +108,7 @@ export class Magic {
   private templates = new Map<number,T.Mesh>();
   private lights = pollen();
   private arch = rainbow();
-  private whales = whalePair();
+  private flyers = new Map<number,T.Group>();
   private stars = new StarShower();
   private lastZ?:number;
   private eruption=new Eruption();
@@ -137,9 +137,14 @@ export class Magic {
     } else if (site.kind==='rainbow') {
       node.add(this.arch.clone());
     } else {
-      const pair = this.whales.clone();
-      node.add(pair);
-      animate=t=>animateWhales(pair,t+site.variant*19);
+      let template=this.flyers.get(site.variant);
+      if(!template){
+        template=sunwing(site.variant);
+        this.flyers.set(site.variant,template);
+      }
+      const flyer=template.clone();
+      node.add(flyer);
+      animate=t=>flySunwing(flyer,site,t);
     }
     return {site,node,animate};
   }
