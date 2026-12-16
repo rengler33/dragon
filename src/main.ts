@@ -97,7 +97,7 @@ const state = saved?.state ?? createFlightState(startX,startY,startZ,startCoordi
 let dragon = new Dragon(roster[lastChoice()]);
 scene.add(dragon.group, dragon.shadow);
 let chase = new ChaseCamera(camera, state);
-const chooser = new Chooser((index, destination, jumpHour) => {
+const chooser = new Chooser(dragon, (chosen, destination, jumpHour) => {
   if(jumpHour!==undefined)hour=jumpHour;
   if (destination) {
     Object.assign(state, arrive(destination));
@@ -107,10 +107,8 @@ const chooser = new Chooser((index, destination, jumpHour) => {
     chunks.prime(state.x, state.z, 3);
     last = performance.now();
   }
-  if(dragon.breed===roster[index])return;
-  scene.remove(dragon.group, dragon.shadow);
-  dragon.dispose();
-  dragon = new Dragon(roster[index]);
+  if (chosen !== dragon) scene.remove(dragon.shadow);
+  dragon = chosen;
   scene.add(dragon.group, dragon.shadow);
 });
 

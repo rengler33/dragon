@@ -13,8 +13,9 @@ export const wrap = (n: number) => (n + roster.length) % roster.length;
 
 export class Chooser {
   open = false;
-  private index = lastChoice();
-  private original = this.index;
+  private index: number;
+  private original: number;
+  private openedByTouch = -Infinity;
   private scene = new T.Scene();
   private label = document.querySelector<HTMLElement>('#dragon-name')!;
   private sky = new T.ShaderMaterial({
@@ -41,7 +42,7 @@ export class Chooser {
       }`,
   });
   private camera = new T.PerspectiveCamera(37, 1, 0.1, 120);
-  private models: Dragon[] = [];
+  private models = new Map<number, Dragon>();
   private menu = document.querySelector<HTMLElement>('#chooser')!;
   private button = document.querySelector<HTMLButtonElement>('#choose')!;
   private dots = document.querySelector<HTMLElement>('#dots')!;
@@ -52,7 +53,9 @@ export class Chooser {
   private previous = new Set<string>();
   private time = 0;
 
-  constructor(private select: (index: number, destination?: Destination, hour?: number) => void) {
+  constructor(active: Dragon, private resume: (dragon: Dragon, destination?: Destination, hour?: number) => void) {
+    this.original = this.index = roster.indexOf(active.breed);
+    this.models.set(this.index, active);
     const sun = new T.DirectionalLight(0xfff0d5, 2.6);
     sun.position.set(5, 8, 5);
     this.scene.add(sun, new T.HemisphereLight(0xf4faff, 0xffdaca, 1.8));
@@ -64,11 +67,19 @@ export class Chooser {
     this.camera.lookAt(0, 0, 0);
     this.menu.onclick = e => {
       if (e.target !== this.menu) return;
+      // A second tap where the dragon button was shouldn't skip a dragon.
+      if (e.clientY < 88 && e.clientX > innerWidth - 90) return;
       const x = e.clientX / innerWidth;
       if (x < 0.24 || x > 0.76) this.browse(x < 0.24 ? -1 : 1);
       else this.toggle();
     };
-    this.button.onclick = () => this.toggle();
+    this.button.addEventListener('touchstart', e => {
+      e.preventDefault();
+      if (this.open) return;
+      this.openedByTouch = performance.now();
+      this.toggle();
+    }, { passive: false });
+    this.button.onclick = () => { if (!this.open) this.toggle(); };
     for (const el of this.menu.querySelectorAll<HTMLButtonElement>('#prev, #next, #fly')) {
       el.onclick = () => el.dataset.step ? this.browse(Number(el.dataset.step)) : this.toggle();
     }
@@ -108,7 +119,11 @@ export class Chooser {
       this.places.remove();
       return;
     }
-    this.jump.onclick = () => this.openPlaces();
+    this.jump.onclick = e => {
+      // In development Jump occupies the same corner as the opening button.
+      if (e.detail && performance.now() - this.openedByTouch < 400) return;
+      this.openPlaces();
+    };
     this.places.querySelector<HTMLButtonElement>('#back')!.onclick = () => this.places.close();
     const timeRow=this.places.querySelector('#times')!;
     for(const preset of times){
@@ -178,21 +193,31 @@ export class Chooser {
       this.browse(0);
     }
     else {
-      this.clear();
       if (cancel) this.index = this.original;
-      else {
-        this.select(this.index, destination, hour);
-        try { localStorage.setItem(key, roster[this.index].name); } catch { /* private browsing */ }
+      const chosen = this.models.get(this.index)!;
+      for (const [index, model] of this.models) {
+        this.scene.remove(model.group);
+        if (model !== chosen) {
+          model.dispose();
+          this.models.delete(index);
+        }
+      }
+      chosen.group.visible = true;
+      chosen.group.scale.setScalar(1);
+      this.resume(chosen, destination, hour);
+      if (!cancel) {
+        try { localStorage.setItem(key, chosen.breed.name); } catch { /* private browsing */ }
       }
     }
   }
 
-  private clear() {
-    for (const d of this.models) {
-      this.scene.remove(d.group);
-      d.dispose();
+  private preview(index: number) {
+    let model = this.models.get(index);
+    if (!model) {
+      model = new Dragon(roster[index]);
+      this.models.set(index, model);
     }
-    this.models = [];
+    if (model.group.parent !== this.scene) this.scene.add(model.group);
   }
 
   private browse(step: number) {
@@ -210,19 +235,15 @@ export class Chooser {
       if (i === this.index) dot.className = 'active';
       this.dots.append(dot);
     });
-    // Keep the current and adjacent dragons warm for rapid back-and-forth browsing.
-    const previous=this.models;
-    this.models=[-1,0,1].map(offset=>{
-      const breed=roster[wrap(this.index+offset)];
-      const existing=previous.find(d=>d.breed===breed);
-      if(existing)return existing;
-      const d=new Dragon(breed);
-      this.scene.add(d.group);
-      return d;
-    });
-    for(const d of previous)if(!this.models.includes(d)){
-      this.scene.remove(d.group);
-      d.dispose();
+    // Borrow the flight model while the world is paused. Keep it for cancel
+    // and retain only adjacent previews when browsing through the roster.
+    this.preview(this.index);
+    for (const [index, model] of this.models) {
+      if (index === this.original || index === this.index ||
+          index === wrap(this.index - 1) || index === wrap(this.index + 1)) continue;
+      this.scene.remove(model.group);
+      model.dispose();
+      this.models.delete(index);
     }
     this.menu.setAttribute('aria-label', roster[this.index].name);
   }
@@ -255,9 +276,20 @@ export class Chooser {
   }
 
   render(renderer: T.WebGLRenderer, dt: number) {
+    // Give the centre dragon the first frame. Wide screens fill the side
+    // slots one per later frame, and portrait screens never build them.
+    const aspect = innerWidth / innerHeight;
+    if (aspect > 1.59 && this.time > 0) {
+      for (const side of [-1, 1]) {
+        const index = wrap(this.index + side);
+        if (!this.models.has(index)) {
+          this.preview(index);
+          break;
+        }
+      }
+    }
     this.time += dt;
     this.sky.uniforms.time.value+=dt;
-    const aspect = innerWidth / innerHeight;
     this.camera.aspect = aspect;
     // Keep the wing patterns in view when pulling back for portrait screens.
     const distance = Math.max(32, 39 / aspect);
@@ -265,13 +297,15 @@ export class Chooser {
     this.camera.lookAt(0,0,0);
     this.camera.updateProjectionMatrix();
     this.models.forEach((d, i) => {
-      const side = i - 1;
+      const side = i === this.index ? 0 : i === wrap(this.index - 1) ? -1 : 1;
+      d.group.visible = !side || (aspect > 1.59 && i === wrap(this.index + side));
+      if (!d.group.visible) return;
       const wide=d.breed.family==='wyvern';
       const center=wide?-1.18:d.breed.family==='river'?-.81:-.32;
       d.group.position.set(side ? side * aspect * 8.56 * this.camera.position.z / 32 : center, .02, 0);
-      d.group.visible = !side || aspect > 1.59;
       d.group.scale.setScalar(side ? 0.27 : wide ? 1.15 : d.breed.family === 'river' ? 1.16 : 1.33);
-      d.group.rotation.y = side ? Math.PI - side * 0.94 : Math.PI - (wide?1.09:.94) + 0.16 * Math.sin(this.time * 0.7);
+      const yaw = side ? Math.PI - side * 0.94 : Math.PI - (wide?1.09:.94) + 0.16 * Math.sin(this.time * 0.7);
+      d.group.rotation.set(0, yaw, 0);
       d.animate(dt, 0, 0, 0, true);
       d.rider?.lookAtViewer(Math.PI - d.group.rotation.y);
     });

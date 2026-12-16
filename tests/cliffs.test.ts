@@ -45,15 +45,27 @@ describe('cliff dwellings', () => {
         expect(again.getAttribute('position').array).toEqual(p.array);
         again.dispose();
       }
-      let low = Infinity, high = -Infinity;
+      // Triangle corners often share a footprint. Query its flight floor once
+      // and check the worst margins across every vertex in this village.
+      const floors = new Map<number, Map<number, number>>();
+      let low = Infinity, high = -Infinity, radius = 0, clearance = Infinity;
       for (let n = 0; n < p.count; n++) {
         const x = p.getX(n) + cx * 256, y = p.getY(n), z = p.getZ(n) + cz * 256;
-        expect(Math.hypot(x - site.x, z - site.z)).toBeLessThan(100);
-        expect(y).toBeLessThan(flightFloor(x, z) + 4);
-        expect(y).toBeGreaterThan(0); // nothing stands in the river
+        let row = floors.get(x);
+        if (!row) floors.set(x, row = new Map());
+        let floor = row.get(z);
+        if (floor === undefined) {
+          floor = flightFloor(x, z);
+          row.set(z, floor);
+        }
+        radius = Math.max(radius, Math.hypot(x - site.x, z - site.z));
+        clearance = Math.min(clearance, floor + 4 - y);
         low = Math.min(low, y);
         high = Math.max(high, y);
       }
+      expect(radius).toBeLessThan(100);
+      expect(clearance).toBeGreaterThan(0);
+      expect(low).toBeGreaterThan(0); // nothing stands in the river
       // Houses step up the face rather than sitting in one row.
       expect(high - low).toBeGreaterThan(30);
       geometry.dispose();
