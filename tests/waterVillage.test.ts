@@ -2,7 +2,7 @@ import { expect,it } from 'vitest';
 import { Group,Raycaster,Vector3 } from 'three';
 import { arrive,destinations } from '../src/game/destinations';
 import { stepFlight } from '../src/game/flight';
-import { districtAt,nearestProvince } from '../src/world/districts';
+import { districtAt } from '../src/world/districts';
 import { skirtIslands } from '../src/world/islands';
 import { MAP_TILE,mapFeatures } from '../src/world/mapTile';
 import { flightFloor,heightAt } from '../src/world/terrain';
@@ -10,7 +10,7 @@ import { clearRoots,lagoonPlan } from '../src/world/tidewater';
 import { waterVillage } from '../src/world/waterVillage';
 
 const jump=destinations.find(d=>d.name==='Tideweave Village')!;
-const zone=nearestProvince(jump.x,jump.z)!;
+const zone=districtAt(jump.x,jump.z)!.zone;
 
 it.each([0,1])('has a clear flight through Tideweave at boost %i',boost=>{
   const state=arrive(jump);

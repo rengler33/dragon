@@ -1,3 +1,4 @@
+import { finish } from './steps';
 import * as T from 'three';
 import { Batch } from './batch';
 import { craterHeight, type District } from './districts';
@@ -9,6 +10,11 @@ const rock=new T.DodecahedronGeometry(),fir=new T.ConeGeometry(1,1,7);
 const column=new T.CylinderGeometry(.94,1,1,6);
 type Point=[number,number,number];
 export function caldera(group:T.Group,zone:District){
+  return finish(calderaSteps(group,zone));
+}
+
+/** caldera(), pausing between pieces. */
+export function* calderaSteps(group:T.Group,zone:District){
   const b=new Batch(),tint=new T.Color();
   function quad(a:Point,c:Point,d:Point,e:Point,color:number){
     tint.setHex(color);
@@ -24,6 +30,7 @@ export function caldera(group:T.Group,zone:District){
     return [x,low+f*(ridge(zone,x,z)-low),z];
   };
   for(let x=-210;x<210;x+=10){
+    yield;
     for(let z=lakeEnd;z<mouth;z+=10){
       for(const f of [0,1]){
         const color=f?(hash01(x,z,zone.seed)<.5?0x806059:0x795954):0x353346;
@@ -49,6 +56,7 @@ export function caldera(group:T.Group,zone:District){
   // Small groves reclaim the talus around the lake. Leave the centreline
   // open, including the low pass on the far side.
   for(let i=0;i<380;i++){
+    if(!(i&31))yield;
     const a=hash01(i,7,zone.seed)*Math.PI*2;
     const r=182+hash01(i,8,zone.seed)*94;
     const x=r*Math.sin(a),z=r*Math.cos(a);
@@ -67,7 +75,7 @@ export function caldera(group:T.Group,zone:District){
       }
     }
   }
-  const shell=new T.Mesh(b.build()!,basalt);
+  const shell=new T.Mesh((yield* b.steps())!,basalt);
   group.add(shell);
   // Wind-borne seeds spiral up from the water towards the open sky.
   const dots=new T.BufferGeometry(),positions=[];

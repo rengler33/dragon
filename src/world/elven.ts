@@ -1,3 +1,4 @@
+import { finish, type Steps } from './steps';
 import * as T from 'three';
 import { Parts } from '../game/parts';
 import type { Point } from '../game/dragonSurfaces';
@@ -31,7 +32,7 @@ function lancet(width:number,height:number){
 }
 const windowShape=lancet(1,1);
 
-function gallery(p:Parts,x:number,z:number,y:number,r:number,h:number,count:number){
+function* gallery(p:Parts,x:number,z:number,y:number,r:number,h:number,count:number):Steps<void>{
   const at=(a:number,d:number,v:number):Point=>[x+Math.sin(a)*d,y+v,z+Math.cos(a)*d];
   const span=tau/count,w=2*r*Math.tan(span/2);
   p.rod(ash,at(0,0,-h*.27),at(0,0,0),r*.73,r*1.22);
@@ -39,6 +40,7 @@ function gallery(p:Parts,x:number,z:number,y:number,r:number,h:number,count:numb
   p.rod(brass,at(0,0,2),at(0,0,3),r*1.27);
   p.rod(stone,at(0,0,2),at(0,0,h),r*.81,r*.78);
   for(let i=0;i<count;i++){
+    if(!(i&3))yield;
     const a=i*span,b=a+span/2;
     p.add(shadow,at(a,r*.83,3),[w*.69,h*.88,1],[0,a,0],windowShape);
     p.add(i%3?amber:0xffedae,at(a,r*.85,5),[w*.52,h*.71,1],[0,a,0],windowShape);
@@ -82,6 +84,11 @@ function roof(p:Parts,x:number,z:number,y:number,r:number,h:number,color:number)
 }
 
 export function palace(variant:number){
+  return finish(palaceSteps(variant));
+}
+
+/** palace(), pausing between pieces. */
+export function* palaceSteps(variant:number){
   const p=new Parts();
   const top=[180,157,192][variant];
   // Fluted masonry continues down into the hillside. The bridge meets the
@@ -89,6 +96,7 @@ export function palace(variant:number){
   p.rod(ash,[0,-90,0],[0,78,0],34,20);
   p.rod(stone,[0,46,0],[0,top+6,0],24,15);
   for(let i=0;i<8;i++){
+    yield;
     const a=i*tau/8;
     const pt=(r:number,y:number):Point=>[r*Math.sin(a),y,r*Math.cos(a)];
     rib(p,stone,[pt(39,-45),pt(33,12),pt(25,56),pt(30,82)],4);
@@ -99,6 +107,7 @@ export function palace(variant:number){
   // and the bridge landing. Stone ribs fork outward to carry the balcony.
   const sill=127;
   for(let i=0;i<8;i++){
+    yield;
     const a=i*tau/8;
     const pt=(r:number,y:number,angle=a):Point=>[r*Math.sin(angle),y,r*Math.cos(angle)];
     const h=top-sill-8;
@@ -107,33 +116,43 @@ export function palace(variant:number){
     p.rod(brass,pt(19.6,sill),pt(19.6,sill+h-2),.46);
     p.add(amber,pt(19.8,sill+h*.5),[2.6,6,.8],[0,a,0],gem);
     for(const side of [-1,1]){
+    yield;
       rib(p,stone,[pt(21,118,a+side*.39),pt(20,sill+h*.55,a+side*.39),
         pt(20,sill+h*.83,a+side*.22),pt(22,top-1)],1.35);
     }
   }
   p.rod(brass,[0,125,0],[0,128,0],21);
-  gallery(p,0,0,68,29,44,12);
+  yield* gallery(p,0,0,68,29,44,12);
   roof(p,0,0,111,39,35,variant===1?slate:jade);
-  gallery(p,0,0,top,19,35,10);
+  yield* gallery(p,0,0,top,19,35,10);
   roof(p,0,0,top+35,28,variant===2?42:53,variant===1?jade:slate);
   // Smaller projecting turrets interrupt the silhouette of the main hall.
   for(const side of [-1,1]){
+    yield;
     if(variant===2 && side===-1) continue;
     const x=side*26,z=side*7,h=top-(side===1?35:15);
     p.rod(ash,[x*.7,82,z],[x,h,z],7,11);
-    gallery(p,x,z,h,10,25,6);
+    yield* gallery(p,x,z,h,10,25,6);
     roof(p,x,z,h+25,16,34,jade);
   }
-  return p.mesh(material);
+  yield;
+  return yield* p.meshSteps(material);
 }
 
 export function highBridge(){
+  return finish(highBridgeSteps());
+}
+
+/** highBridge(), pausing between pieces. */
+export function* highBridgeSteps(){
   const p=new Parts();
   p.add(ash,[0,244,0],[384,7,24],[0,0,0],box);
   p.add(stone,[0,247,0],[384,3,27],[0,0,0],box);
   for(const face of [-1,1]){
+    yield;
     const z=face*11;
     for(const side of [-1,1]){
+      yield;
       const curve:Point[]=[[177,93],[147,135],[104,176],[54,209],[0,228]]
         .map(([x,y])=>[x*side,y,z]);
       rib(p,stone,curve,6,20);
@@ -148,6 +167,7 @@ export function highBridge(){
         rib(p,brass,[[side*x,y,face*14],[side*(x-10),y+12,face*14],
           [side*(x-20),y+31,face*14],[side*(x-11),241,face*14]],1);
       }
+      yield;
       for(let j=0;j<4;j++){
         const x=side*(20+40*j);
         p.rod(bronze,[x,248,z],[x,263,z],1.1);
@@ -175,5 +195,6 @@ export function highBridge(){
     p.add(jade,[0,244,z*1.72],[6,11,2],[0,0,0],gem);
     lantern(p,0,222,z,1.5);
   }
-  return p.mesh(material);
+  yield;
+  return yield* p.meshSteps(material);
 }

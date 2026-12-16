@@ -1,7 +1,8 @@
 import { lampMaterial } from './nightLights';
 import * as T from 'three';
 import { Batch } from './batch';
-import { layout } from './districtLayout';
+import { layoutSteps } from './districtLayout';
+import { finish } from './steps';
 import type { District } from './districts';
 import { hash01 } from './noise';
 
@@ -136,7 +137,12 @@ function elder(b:Batch,variant:number){
 }
 
 export function frostfjord(group:T.Group,zone:District){
-  const sites=layout(zone);
+  return finish(frostfjordSteps(group,zone));
+}
+
+/** frostfjord(), pausing between pieces. */
+export function* frostfjordSteps(group:T.Group,zone:District){
+  const sites=yield* layoutSteps(zone);
   for(const kind of ['lodge','hall','birch','pine','elder'] as const){
     const items=sites.filter(p=>p.kind===kind);
     for(const variant of new Set(items.map(p=>p.variant))){
@@ -145,8 +151,9 @@ export function frostfjord(group:T.Group,zone:District){
       else if(kind==='hall') staveHall(b);
       else if(kind==='elder') elder(b,variant);
       else groveTree(b,kind==='pine',variant);
+      yield;
       const copies=items.filter(p=>p.variant===variant);
-      const geometry=b.build()!;
+      const geometry=(yield* b.steps())!;
       const batch=new T.InstancedMesh(geometry,geometry.hasAttribute('lamp')?lit:material,copies.length);
       const obj=new T.Object3D();
       copies.forEach((p,i)=>{
@@ -157,6 +164,7 @@ export function frostfjord(group:T.Group,zone:District){
         batch.setMatrixAt(i,obj.matrix);
       });
       group.add(batch);
+      yield;
     }
   }
   // A curtain of northern light above the glade. Vertex opacity fades
@@ -191,7 +199,8 @@ export function frostfjord(group:T.Group,zone:District){
   const dust=new Batch();
   for(let i=0;i<520;i++) dust.add(ice,i%3?0x9bffff:0xffe19c,hash01(i,3,zone.seed)*590-295,
     50+hash01(i,2,zone.seed)*100,-260-hash01(i,4,zone.seed)*570,.7,1.8,.7,i);
-  const lights=new T.Mesh(dust.build()!,new T.MeshBasicMaterial({vertexColors:true}));
+  yield;
+  const lights=new T.Mesh((yield* dust.steps())!,new T.MeshBasicMaterial({vertexColors:true}));
   group.add(lights);
   return {
     update(t:number){ mat.uniforms.time.value=t;lights.position.y=6*Math.sin(t*.76); },

@@ -1,4 +1,6 @@
-import { VIEW_DISTANCE } from './visibility';
+import { BUILD_LEAD, VIEW_DISTANCE } from './visibility';
+import { Budget, Job, type Steps } from './steps';
+import { warm } from './reveal';
 import { glassContact, registerArch } from './glassContact';
 import * as T from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -134,11 +136,12 @@ function glassMaterial(fog:T.Fog) {
   });
 }
 
-function bouquet(palette:number,material:T.Material){
+function* bouquet(palette:number,material:T.Material){
   const b=new Glass();
   b.tube(t=>new V(12*Math.sin(t*6),-18+152*t,0),7,3,24,0.6);
   b.bloom(-3,131,0,95,palette,palette*1.7);
   for(let k=0;k<11;k++){
+    if(!(k&3))yield;
     const a=k*2.4,h=80+hash01(k,palette,423)*168;
     b.tube(t=>{
       const r=16+t*42+13*Math.sin(8*t+a);
@@ -146,11 +149,13 @@ function bouquet(palette:number,material:T.Material){
     },4+k%3,k%3===0?palette:(palette+1)%5);
   }
   for(let k=0;k<6;k++){
+    if(!(k&3))yield;
     const a=k*tau/6;
     const x=62*Math.sin(a),z=62*Math.cos(a);
     b.tube(t=>new V(x*t,-13+57*t,z*t),4,3,10,0.6);
     b.bloom(x,42,z,24+4*(k%3),(palette+2)%5,a);
   }
+  yield;
   return b.mesh(material);
 }
 
@@ -234,6 +239,8 @@ function lake(material:T.ShaderMaterial){
 
 const sway=.14, bob=46;
 type Swimmer={mesh:T.Mesh;center:T.Vector3;dx:number;dz:number};
+type Arrangement={nodes:T.Object3D[];swimmers:Swimmer[];obstacles:T.Mesh[]};
+const NOW=new Budget();
 
 // Work in garden coordinates before the whole site is turned or translated.
 // Measure the transformed vertices so rotating a broad flower doesn't
@@ -296,20 +303,34 @@ export class GlassGarden {
     this.group.visible=false;
   }
 
-  private templates(){
-    const flowers=palettes.map((_,k)=>bouquet(k,this.material));
-    const arch=arches(this.material),cascade=falls(this.material);
-    return {flowers,arch,cascade,water:lake(this.material),pair:[jelly(this.material,0),jelly(this.material,1)]};
+  private *templateSteps(){
+    const flowers:T.Mesh[]=[];
+    for(let k=0;k<palettes.length;k++){
+      flowers.push(yield* bouquet(k,this.material));
+      yield;
+    }
+    const arch=arches(this.material);
+    yield;
+    const cascade=falls(this.material);
+    yield;
+    const water=lake(this.material);
+    yield;
+    const pair=[jelly(this.material,0)];
+    yield;
+    pair.push(jelly(this.material,1));
+    yield;
+    return {flowers,arch,cascade,water,pair};
   }
-  private models?:ReturnType<GlassGarden['templates']>;
+  private models?:ReturnType<GlassGarden['templateSteps']> extends Generator<void,infer M,void> ? M : never;
+  /** The garden now standing, and the one being put together out of sight. */
+  private built?:{x:number;z:number};
+  private job?:{x:number;z:number;work:Job<Arrangement>};
 
-  private build(x:number,z:number){
+  // Pauses between pieces. Nothing is touched until the whole arrangement is ready.
+  private *buildSteps(x:number,z:number):Steps<Arrangement>{
     // Reuse the heavy glass meshes; only the arrangements change on travel.
-    const {water,flowers,arch,cascade,pair}=this.models??=this.templates();
-    this.group.clear();
-    this.swimmers.length=0;
-    this.obstacles.length=0;
-    this.group.add(water);
+    const {water,flowers,arch,cascade,pair}=this.models??=yield* this.templateSteps();
+    const nodes:T.Object3D[]=[water],swimmers:Swimmer[]=[],obstacles:T.Mesh[]=[];
     const home=x===0 && z===5200;
     const seed=home?0:hash2(x,z,WORLD_SEED+642);
     const roll=(i:number,j:number,k:number)=>hash01(i,j,k^seed);
@@ -320,16 +341,16 @@ export class GlassGarden {
       ring.position.z=k*840/(count-1);
       ring.rotation.y=home?.13*k:(roll(i,2,65)-.5)*.7;
       if(!home) ring.scale.set(1+.33*roll(i,1,63),.9+.45*roll(i,1,64),1);
-      this.group.add(ring);
-      this.obstacles.push(ring);
+      nodes.push(ring);
+      obstacles.push(ring);
     }
     for(const side of [-1,1]){
       const waterfall=cascade.clone();
       const fallsZ=side*(home?215:125+roll(side,3,38)*265);
       waterfall.position.set(side*(home?356:340+roll(side,1,13)*95),0,fallsZ);
       if(!home) waterfall.scale.y=.74+.59*roll(side,2,91);
-      this.group.add(waterfall);
-      this.obstacles.push(waterfall);
+      nodes.push(waterfall);
+      obstacles.push(waterfall);
       for(let k=0;k<16;k++){
         const plant=flowers[(k*3+side+2+seed%5)%5].clone();
         const inner=k<7;
@@ -339,33 +360,62 @@ export class GlassGarden {
         plant.position.set(side*x,0,z);
         plant.scale.setScalar(0.56+roll(k,side,54)*(inner?0.56:1.11));
         plant.rotation.y=k*2.4;
-        this.group.add(plant);
-        this.obstacles.push(plant);
+        nodes.push(plant);
+        obstacles.push(plant);
       }
     }
-    const occupied=this.obstacles.map(sculptureBounds);
+    yield;
+    const occupied:T.Box3[]=[];
+    for(const sculpture of obstacles){
+      occupied.push(sculptureBounds(sculpture));
+      yield;
+    }
     for(let i=0;i<8;i++){
       const swimmer=pair[i%2].clone();
       swimmer.scale.setScalar(.55+.45*roll(i,0,60));
-      this.swimmers.push(swimRoute(swimmer,i,occupied));
-      this.group.add(swimmer);
-      this.obstacles.push(swimmer);
+      swimmers.push(swimRoute(swimmer,i,occupied));
+      nodes.push(swimmer);
+      obstacles.push(swimmer);
+      yield;
     }
+    return {nodes,swimmers,obstacles};
   }
 
-  prepare(x:number,z:number){
-    this.group.visible=gardenDistance(x,z)<VIEW_DISTANCE+1350;
-    if(!this.group.visible) return;
+  /**
+   * @param budget time this frame may spend building. With one, a garden is
+   *   started early and built a little each frame. Without, it is built whole.
+   */
+  prepare(x:number,z:number,budget?:Budget){
+    const distance=gardenDistance(x,z),reach=VIEW_DISTANCE+1350;
+    this.group.visible=distance<reach;
+    if(distance>=reach+(budget?BUILD_LEAD:0)) return;
     const center=gardenCenter(x,z);
-    if(this.group.position.x!==center.x || this.group.position.z!==center.z) this.build(center.x,center.z);
+    if(this.built?.x!==center.x || this.built.z!==center.z){
+      if(this.job?.x!==center.x || this.job.z!==center.z)
+        this.job={x:center.x,z:center.z,work:new Job(this.buildSteps(center.x,center.z))};
+      const arrangement=this.job.work.advance(!budget || this.group.visible?NOW:budget);
+      // Until the new garden is whole, the group still holds the one left behind.
+      if(!arrangement){
+        this.group.visible=false;
+        return;
+      }
+      this.job=undefined;
+      this.built={x:center.x,z:center.z};
+      this.group.clear();
+      this.group.add(...arrangement.nodes);
+      this.swimmers=arrangement.swimmers;
+      this.obstacles=arrangement.obstacles;
+      warm(this.group);
+    }
+    if(!this.group.visible) return;
     this.group.position.set(center.x,0,center.z);
     // Vary the approach direction in distant gardens.
     const turn=hash01(center.x,center.z,432);
     this.group.rotation.y=center.z===5200 && center.x===0 ? 0 : Math.floor(turn*4)*Math.PI/2;
   }
 
-  update(x:number,z:number,time:number){
-    this.prepare(x,z);
+  update(x:number,z:number,time:number,budget?:Budget){
+    this.prepare(x,z,budget);
     if(!this.group.visible)return;
     this.material.uniforms.clock.value=time;
     this.material.uniforms.nearEdge.value=this.fog.near;

@@ -52,3 +52,22 @@ pnpm build
 
 Every push to `main` is tested, built and deployed to GitHub Pages by
 `.github/workflows/pages.yml`.
+
+## Export a terrain map
+
+Run `pnpm map 15` from the project root to save a north-up PNG in
+`maps/dragon-15min.png`. The number is minutes of level flight at normal
+cruise speed **from spawn to each edge**. At 90 m/s, 15 minutes covers
+81 km each way, making the full image 162 km across.
+
+```sh
+pnpm map             # defaults to 15 minutes
+pnpm map 5           # 27 km each way
+pnpm map --km 12.5   # 12.5 km each way
+pnpm map --help
+```
+
+The exporter uses the minimap's terrain and shading without icons. Images
+are capped at 8,100 pixels per side, so larger distances show less detail.
+Running the same distance again replaces that PNG. The game doesn't need
+to be running.

@@ -2,6 +2,7 @@ import * as T from 'three';
 import { Parts } from '../game/parts';
 import { sweep, type Point } from '../game/dragonSurfaces';
 import { hash01 } from './noise';
+import { finish } from './steps';
 
 const tau = Math.PI*2;
 const leaf = new T.DodecahedronGeometry(1);
@@ -13,6 +14,11 @@ const palettes = [
 ];
 
 export function greatTree(variant: number) {
+  return finish(greatTreeSteps(variant));
+}
+
+/** greatTree(), pausing between branches. */
+export function* greatTreeSteps(variant: number) {
   const rand = (k:number) => hash01(k,variant,8751);
   const [wood,shadow,deep,mid,bright,flower] = palettes[variant];
   const p = new Parts();
@@ -20,6 +26,7 @@ export function greatTree(variant: number) {
   // Several trunks grow around one another before splitting into the crown.
   p.pieces.push(sweep([[0,-14,0],[-7,91,4],[6,169,1],[0,295,0]],38,16,wood,shadow));
   for (let i=0;i<10;i++) {
+    yield;
     const a = i*tau/10;
     const r = 74+rand(i)*50;
     p.pieces.push(sweep([at(a,r,-33),at(a,r*0.68,6),at(a,33,42),
@@ -29,6 +36,7 @@ export function greatTree(variant: number) {
       at(a+1.38,33,183),at(a+1.87,27,241)],2.1,0.3,mid,bright));
   }
   for (let i=0;i<18;i++) {
+    yield;
     const a = i*2.39996;
     const radius = i<11 ? 121+rand(30+i)*40 : 44+rand(30+i)*41;
     const y = i<11 ? 271+rand(50+i)*40 : 319+rand(50+i)*31;
@@ -48,6 +56,7 @@ export function greatTree(variant: number) {
       p.add(j%3 ? mid : bright,[u,y+9+rand(540+n)*12,v],[size,size*0.58,size],[0,n,0],leaf);
       if (j%2) p.add(flower,[u+7,y+25,v+6],[13,8,12],[0,j,0],bud);
     }
+    yield;
     // Strings of luminous flowers hang at different lengths around the rim.
     for (let j=0;j<9;j++) {
       const n=i*9+j;
@@ -62,6 +71,7 @@ export function greatTree(variant: number) {
   }
   p.add(mid,[0,347,0],[72,30,71],[0,0,0],leaf);
   p.add(bright,[0,367,0],[45,18,52],[0,0,0],leaf);
-  const mesh = p.mesh(new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}));
+  yield;
+  const mesh = yield* p.meshSteps(new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}));
   return mesh;
 }

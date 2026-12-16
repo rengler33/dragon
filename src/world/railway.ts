@@ -45,17 +45,12 @@ for(let i=2;i<=line.arcLengthDivisions;i+=2){
   }
   a=b;
 }
-export function railOrigin(x:number,z:number){
-  return {x:16000*Math.round(x/16000),z:16000*Math.round(z/16000)};
-}
 // Only search for track within 115 m plus the requested scenery margin.
 export function railDistance(x:number,z:number,margin=0){
   return nearestRail(x,z,margin).distance;
 }
 
 export function nearestRail(x:number,z:number,margin=0){
-  const origin=railOrigin(x,z);
-  x-=origin.x; z-=origin.z;
   if(x< -2150-margin||x>150+margin||z<15-margin||z>2340+margin) return {distance:Infinity,height:0};
   const key=Math.floor(x/cell)+128*Math.floor(z/cell);
   let best=Infinity,height=0;

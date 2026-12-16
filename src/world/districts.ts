@@ -6,10 +6,9 @@ import { climateAt } from './climate';
 import { shoreDistance } from './continents';
 import { bayHeight } from './coasts';
 import { WORLD_SEED } from './seed';
-import { hash2, hash01, smoothstep } from './noise';
+import { hash2, hash01, simplex2, smoothstep } from './noise';
 
-// Each 16 km square has the same set of destinations. The transition lies entirely within
-// its 4 km cell, keeping height queries cheap in ordinary country.
+// Fixed jump destinations also supply the scenery templates for distant sites.
 const types=[
   {kind:'marsh',x:-4000,z:-4000,sky:0xaccdb4,ground:[0.105,0.25,0.108]},
   {kind:'spire',x:4000,z:-4000,sky:0xffdfc8,ground:[0.18,0.35,0.16]},
@@ -23,7 +22,6 @@ const types=[
   {kind:'bay',x:12000,z:8000,sky:0xa3dede,ground:[.05,.29,.09]},
   {kind:'grove',x:0,z:8000,sky:0x87ced0,ground:[.036,.105,.04]},
 ] as const;
-// Nature reserves use the extra provincial cell, leaving the regular towns intact.
 const highCountry=[
   {kind:'hollow',x:36000,z:16000,sky:0xa6dbf5,ground:[.21,.48,.06]},
   {kind:'tussock',x:-12000,z:-32000,sky:0x92c3e6,ground:[.58,.39,.15]},
@@ -57,76 +55,81 @@ export type District=Omit<Template,'x'|'z'> & {
 const templates:District[]=[...types,...reserves,cove,lagoon].map(t=>({...t,seed:0,phase:0,stretch:1,width:1}));
 export const districts=templates.slice(0,types.length);
 
-// Keep the original destinations intact. Distant copies are identified by
-// their actual centres, independent of worker, travel order and cache history.
-const recent=new Map<number,District>();
-function instance(index:number,i:number,j:number){
-  const base=templates[index],x=i*4000,z=j*4000;
-  if(x===base.x && z===base.z) return base;
-  const key=i*8388608+j;
-  let zone=recent.get(key);
-  if(!zone){
-    // Craters occupy even/even cells. Offset one axis to avoid identical
-    // XOR hashes at opposite coordinates without changing the older regions.
-    const seed=hash2(i,base.kind==='caldera'?j+1:j,WORLD_SEED+5011)||1;
-    zone={...base,x,z,seed,phase:hash01(0,1,seed)*6.28,
-      stretch:.63+.88*hash01(0,2,seed),width:.76+.56*hash01(0,3,seed)};
-    if(recent.size>=32) recent.delete(recent.keys().next().value!);
-    recent.set(key,zone);
+const volcano={x:-5300,z:0,kind:'volcano'} as const;
+const glass={x:0,z:5200,kind:'glass'} as const;
+type Site=District | {x:number;z:number;kind:'volcano'|'glass'};
+const fixed:Site[]=[...templates,volcano,glass];
+
+// Adjacent candidates stay at least 4 km apart, enough for both terrain
+// transitions. Empty cells leave long stretches of uninterrupted wilderness.
+function candidate(i:number,j:number):Site|undefined{
+  const roll=(salt:number)=>hash01(i,j+317,WORLD_SEED+salt);
+  const x=i*9000+Math.round(4900*(roll(51)-.5));
+  const z=j*9000+Math.round(4900*(roll(52)-.5));
+  if(Math.hypot(x,z)<11500 || fixed.some(p=>(p.x-x)**2+(p.z-z)**2<4000**2))return;
+  const shore=shoreDistance(x,z);
+  // Keep generated destinations on land or close to the coastline.
+  if(shore < -1200)return;
+  const density=shore < 0 ? .18 : shore < 1200 ? .64 : .55;
+  if(roll(53)>density)return;
+  const choice=roll(54);
+  if(choice<.12)return {x,z,kind:'volcano'};
+  if(choice<.23 && shore>900)return {x,z,kind:'glass'};
+  const climate=climateAt(x,z);
+  const pool:District['kind'][]=shore<1200 ? ['bay','cove','lagoon','surf','reef']
+    :climate>.24 ? ['fjord','forge','icefall','glacial','tussock','aurora','fuji']
+    :climate<-.24 ? ['salt','chimneys','sonora','dunes','vlei','baobabs','mars']
+    :['marsh','spire','river','grove','caldera','redwoods','springs','pillars','hollow','paddies','falls','torrent','karstlakes','moonwood','beehives','geysers','basalt','windows','socotra','flamingos'];
+  const kind=pool[Math.floor(roll(55)*pool.length)];
+  const base=templates.find(t=>t.kind===kind)!;
+  const seed=hash2(i,j+317,WORLD_SEED+5011)||1;
+  return {...base,x,z,seed,phase:hash01(0,1,seed)*6.28,
+    stretch:.63+.88*hash01(0,2,seed),width:.76+.56*hash01(0,3,seed)};
+}
+
+// Cache a 4 km neighbourhood around each lookup cell, including the entire
+// scenery streaming margin. All workers derive the same sites independently.
+const nearby=new Map<number,Site[]>();
+export function nearbySites(x:number,z:number){
+  const a=Math.round(x/4000),b=Math.round(z/4000),key=a*8388608+b;
+  const cached=nearby.get(key);
+  if(cached)return cached;
+  const close=(p:Site)=>Math.abs(p.x-a*4000)<=6000 && Math.abs(p.z-b*4000)<=6000;
+  const sites=fixed.filter(close);
+  const u=Math.round(a*4000/9000),v=Math.round(b*4000/9000);
+  for(let i=u-1;i<=u+1;i++)for(let j=v-1;j<=v+1;j++){
+    const p=candidate(i,j);
+    if(p && close(p))sites.push(p);
   }
-  return zone;
+  if(nearby.size>=128)nearby.delete(nearby.keys().next().value!);
+  nearby.set(key,sites);
+  return sites;
 }
 
-export function nearestDistrict(base:District,x:number,z:number){
-  const i=base.x/4000+4*Math.round((x-base.x)/16000);
-  const j=base.z/4000+4*Math.round((z-base.z)/16000);
-  return instance(districts.findIndex(t=>t.kind===base.kind),i,j);
+export function specialCenter(kind:'glass'|'volcano',x:number,z:number){
+  let best:{x:number;z:number}=kind==='glass'?glass:volcano;
+  let distance=4000**2;
+  for(const site of nearbySites(x,z)){
+    if(site.kind!==kind)continue;
+    const d=(site.x-x)**2+(site.z-z)**2;
+    if(d<distance){distance=d;best=site;}
+  }
+  return best;
 }
 
-
-// Keep the original recurring sites. An extra site in each outlying
-// province follows its climate, with archipelagos in the ocean instead.
-const provinces=new Map<number,number>();
-function provincialIndex(i:number,j:number){
-  const key=i*8388608+j;
-  const cached=provinces.get(key);
-  if(cached!==undefined)return cached;
-  const x=i*4000,z=j*4000;
-  if(Math.max(Math.abs(x),Math.abs(z))<10800)return -1;
-  const climate=climateAt(x,z),roll=hash01(i,j,WORLD_SEED+663);
-  const named=[cove,lagoon,...reserves].find(d=>d.x===x && d.z===z);
-  const offshore=shoreDistance(x,z)<0;
-  const reserve=!offshore && hash01(i,j,WORLD_SEED+1128)<.46;
-  // Give the new valleys their own roll so other reserve types keep their locations.
-  const pool=hash01(i,j,WORLD_SEED+5137)<.31?expeditions:hash01(i,j,WORLD_SEED+2094)<.17?highCountry:originalReserves;
-  const coast=climate<0 && roll<.26?'cove':climate<0 && roll<.45?'lagoon':'bay';
-  const type=named?.kind ?? (reserve
-    ? pool[Math.floor(roll*pool.length)].kind
-    : offshore?coast:climate>.23?(roll<.58?'fjord':'forge')
-    :climate<-.23?(roll<.63?'chimneys':'salt'):roll<.5?'river':'spire');
-  const index=templates.findIndex(d=>d.kind===type);
-  provinces.set(key,index);
-  if(provinces.size>64)provinces.delete(provinces.keys().next().value!);
-  return index;
-}
-export function nearestProvince(x:number,z:number){
-  const i=1+4*Math.round((x-4000)/16000),j=4*Math.round(z/16000);
-  const index=provincialIndex(i,j);
-  return index<0?undefined:instance(index,i,j);
-}
-
-const grid=[[-1,-1,-1,-1],[-1,3,6,2],[10,7,8,9],[5,1,4,0]];
 export function districtAt(x:number,z:number){
-  const i=Math.round(x/4000),j=Math.round(z/4000);
-  const index=(i&3)===1 && (j&3)===0?provincialIndex(i,j):grid[j&3][i&3];
-  // Keep the original alpine ridge north of the capital above the tree line.
-  if(index<0 || (i===0 && j===-2)) return;
-  const dx=x-4000*i,dz=z-4000*j;
-  if(dx*dx+dz*dz>=1650**2) return;
-  const r=Math.sqrt(dx*dx+dz*dz);
-  const edge=templates[index].kind==='grove'?1250:1650;
-  if(r>=edge)return;
-  return {zone:instance(index,i,j),dx,dz,r,weight:smoothstep(edge,920,r)};
+  for(const zone of nearbySites(x,z)){
+    if(!('seed' in zone))continue;
+    const dx=x-zone.x,dz=z-zone.z;
+    const edge=zone.kind==='grove'?1250:1650;
+    if(dx*dx+dz*dz>=edge**2)continue;
+    const r=Math.sqrt(dx*dx+dz*dz);
+    // Distort only the blend, leaving authored flight paths and the outer
+    // boundary untouched. Both ends still fade with zero slope.
+    const t=smoothstep(edge,920,r);
+    const weight=!zone.seed || t===0 || t===1 ? t : t+t*(1-t)*simplex2(x/390,z/390,WORLD_SEED+128);
+    return {zone,dx,dz,r,weight};
+  }
 }
 
 // Town coordinates run along the water, with a level strip on each bank.

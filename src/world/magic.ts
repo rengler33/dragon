@@ -3,8 +3,11 @@ import { Eruption } from './eruption';
 import * as T from 'three';
 import { hash01, smoothstep } from './noise';
 import { regionIndex } from './terrain';
-import { greatTree } from './greatTree';
-import { sunwing, flySunwing } from './sunwing';
+import { greatTreeSteps } from './greatTree';
+import { Budget, Job } from './steps';
+import { hurry, show, withdraw } from './reveal';
+import { BUILD_LEAD } from './visibility';
+import { sunwingSteps, flySunwing } from './sunwing';
 import { wonders, type Wonder } from './wonders';
 import type { FlightState } from '../game/flight';
 
@@ -101,6 +104,7 @@ export function crossedRainbow(w:Wonder,s:FlightState,previousZ:number) {
 }
 
 type Active = { site:Wonder; node:T.Group; animate:(time:number)=>void };
+const NOW=new Budget();
 
 export class Magic {
   readonly group = new T.Group();
@@ -113,20 +117,20 @@ export class Magic {
   private lastZ?:number;
   private eruption=new Eruption();
   private cell='';
+  private wanted=new Map<string,Wonder>();
+  /** Great trees still being put together, by variant. */
+  private growing=new Map<number,Job<T.Mesh>>();
+  /** Sunwings still being put together, by variant. */
+  private hatching=new Map<number,Job<T.Group>>();
 
   constructor() { this.group.add(this.stars.mesh); }
 
-  private create(site:Wonder):Active {
+  private create(site:Wonder,urgent:boolean):Active {
     const node = new T.Group();
     node.position.set(site.x,site.y,site.z);
-    this.group.add(node);
     let animate: (t:number)=>void = ()=>{};
     if (site.kind==='tree') {
-      let tree=this.templates.get(site.variant);
-      if (!tree) {
-        tree=greatTree(site.variant);
-        this.templates.set(site.variant,tree);
-      }
+      const tree=this.templates.get(site.variant)!;
       const lights=this.lights.clone();
       node.scale.setScalar(site.scale??1);
       node.add(tree.clone(),lights);
@@ -137,44 +141,67 @@ export class Magic {
     } else if (site.kind==='rainbow') {
       node.add(this.arch.clone());
     } else {
-      let template=this.flyers.get(site.variant);
-      if(!template){
-        template=sunwing(site.variant);
-        this.flyers.set(site.variant,template);
-      }
-      const flyer=template.clone();
+      const flyer=this.flyers.get(site.variant)!.clone();
       node.add(flyer);
       animate=t=>flySunwing(flyer,site,t);
     }
+    show(this.group,node,urgent);
     return {site,node,animate};
   }
 
-  private stream(x:number,z:number) {
+  /**
+   * @param budget time this frame may spend building. With one, a great tree
+   *   is started early and built a little each frame. Without, it is built whole.
+   */
+  private stream(x:number,z:number,budget?:Budget) {
     const key=Math.floor(x/128)+','+Math.floor(z/128);
-    if (this.cell===key) return;
-    this.cell=key;
-    const wanted=new Set<string>();
-    const reach=VIEW_DISTANCE+500;
-    for(let i=regionIndex(x-reach);i<=regionIndex(x+reach);i++) for(let j=regionIndex(z-reach);j<=regionIndex(z+reach);j++) {
-      for (const w of wonders(i,j)) {
-        if (Math.hypot(x-w.x,z-w.z)>reach) continue;
-        const id=w.x+','+w.z+w.kind;
-        wanted.add(id);
-        if (!this.active.has(id)) this.active.set(id,this.create(w));
+    const visible=VIEW_DISTANCE+500;
+    if (this.cell!==key) {
+      this.cell=key;
+      this.wanted.clear();
+      const reach=visible+(budget?BUILD_LEAD:0);
+      for(let i=regionIndex(x-reach);i<=regionIndex(x+reach);i++) for(let j=regionIndex(z-reach);j<=regionIndex(z+reach);j++) {
+        for (const w of wonders(i,j)) {
+          if (Math.hypot(x-w.x,z-w.z)<=reach) this.wanted.set(w.x+','+w.z+w.kind,w);
+        }
+      }
+      for(const [id,a] of this.active) if (!this.wanted.has(id)) {
+        withdraw(a.node);
+        this.active.delete(id);
       }
     }
-    for(const [id,a] of this.active) if (!wanted.has(id)) {
-      this.group.remove(a.node);
-      this.active.delete(id);
+    if (this.active.size===this.wanted.size) return;
+    for (const [id,w] of this.wanted) {
+      if (this.active.has(id)) continue;
+      // Inside the old reach it may already be in view, so it has to be finished now.
+      const urgent=!budget || Math.hypot(x-w.x,z-w.z)<=visible;
+      if (w.kind==='tree' && !this.templates.has(w.variant)) {
+        let job=this.growing.get(w.variant);
+        if (!job) this.growing.set(w.variant,job=new Job(greatTreeSteps(w.variant)));
+        const tree=job.advance(urgent?NOW:budget);
+        if (!tree) continue;
+        this.growing.delete(w.variant);
+        this.templates.set(w.variant,tree);
+      }
+      if (w.kind==='sunwing' && !this.flyers.has(w.variant)) {
+        let job=this.hatching.get(w.variant);
+        if (!job) this.hatching.set(w.variant,job=new Job(sunwingSteps(w.variant)));
+        const flyer=job.advance(urgent?NOW:budget);
+        if (!flyer) continue;
+        this.hatching.delete(w.variant);
+        this.flyers.set(w.variant,flyer);
+      }
+      this.active.set(id,this.create(w,urgent));
     }
   }
 
-  update(dt:number,time:number,s:FlightState) {
-    this.stream(s.x,s.z);
+  update(dt:number,time:number,s:FlightState,budget?:Budget) {
+    this.stream(s.x,s.z,budget);
     this.eruption.update(s.x,s.z,time);
     if(this.eruption.group.visible && !this.eruption.group.parent) this.group.add(this.eruption.group);
     if(!this.eruption.group.visible) this.eruption.group.removeFromParent();
-    for(const {site,animate} of this.active.values()) {
+    for(const {site,node,animate} of this.active.values()) {
+      if(!node.parent && Math.hypot(s.x-site.x,s.z-site.z)<=VIEW_DISTANCE+500) hurry(node);
       animate(time);
       if (crossedRainbow(site,s,this.lastZ??s.z)) this.stars.start();
     }

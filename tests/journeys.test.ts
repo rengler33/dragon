@@ -47,9 +47,9 @@ it('leaves a passage under the mountain arch and raises rainbow clouds',()=>{
   expect(w.y-groundAt(w.x,w.z)).toBeGreaterThan(210);
 });
 
-it('places all repeatable regions on the map with no generic landmarks in the middle',()=>{
+it('places all named regions on the map with no generic landmarks in the middle',()=>{
   for(const zone of districts){
-    expect(districtAt(zone.x-16000,zone.z+16000)?.zone.kind).toBe(zone.kind);
+    expect(districtAt(zone.x,zone.z)?.zone.kind).toBe(zone.kind);
     expect(landmarkAt(zone.x,zone.z)).toBeNull();
     const icons=mapFeatures(Math.floor(zone.x/MAP_TILE),Math.floor(zone.z/MAP_TILE));
     expect(icons.filter(f=>f.icon===zone.kind)).toHaveLength(1);

@@ -1,3 +1,4 @@
+import { specialCenter } from './districts';
 import { hash01, simplex2, smoothstep } from './noise';
 import { WORLD_SEED } from './seed';
 
@@ -11,7 +12,7 @@ export function volcanoProfile(center:{x:number;z:number}){
     spurs:2+Math.floor(hash01(x,z,WORLD_SEED+815)*5)};
 }
 export function volcanoCenter(x:number,z:number) {
-  return {x:16000*Math.round((x+5300)/16000)-5300,z:16000*Math.round(z/16000)};
+  return specialCenter('volcano',x,z);
 }
 
 export function craterDistance(x:number,z:number) {
@@ -20,7 +21,8 @@ export function craterDistance(x:number,z:number) {
 }
 
 export function heatAt(x:number,z:number) {
-  return smoothstep(1900,1100,craterDistance(x,z));
+  const t=smoothstep(1900,1100,craterDistance(x,z));
+  return t===0 || t===1 ? t : t+t*(1-t)*simplex2(x/620,z/620,WORLD_SEED+844);
 }
 
 export function volcanicHeight(x:number,z:number,base:number) {
@@ -33,7 +35,7 @@ export function volcanicHeight(x:number,z:number,base:number) {
   const folded=width+90*Math.sin(angle*spurs);
   const cone=height*smoothstep(folded,158*vent,r)-73*smoothstep(190*vent,88*vent,r);
   const rock=63+cone+ridge*ridge*36*smoothstep(110,380,r);
-  return base+(rock-base)*smoothstep(1900,1100,r);
+  return base+(rock-base)*heatAt(x,z);
 }
 
 export function lavaAt(x:number,z:number) {

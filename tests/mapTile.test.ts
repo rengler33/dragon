@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { buildMapTile, mapFeatures, MAP_PIXELS, MAP_TILE } from '../src/world/mapTile';
+import { buildMapTile, renderTerrain, mapFeatures, MAP_PIXELS, MAP_TILE } from '../src/world/mapTile';
 import { castleAt, REGION, villageAt } from '../src/world/terrain';
 import { volcanoCenter } from '../src/world/volcanic';
 
@@ -47,4 +47,17 @@ it('lists each castle and village in exactly one tile', () => {
     if (v) expect(keys).toContain(`village@${v.x},${v.z}`);
   }
   expect(all.filter(f => f.icon === 'village').length).toBeGreaterThan(4);
+});
+
+it('renders the same terrain across export tile boundaries', () => {
+  const size = MAP_PIXELS / 2;
+  const full = buildMapTile(-1, 0).pixels;
+  for (const tx of [-2, -1]) for (const tz of [0, 1]) {
+    const part = renderTerrain(tx, tz, size, MAP_TILE / MAP_PIXELS);
+    for (let y = 0; y < size; y++) {
+      const start = ((tz * size + y) * MAP_PIXELS + (tx + 2) * size) * 4;
+      expect(part.slice(y * size * 4, (y + 1) * size * 4))
+        .toEqual(full.slice(start, start + size * 4));
+    }
+  }
 });

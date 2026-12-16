@@ -27,6 +27,8 @@ import { DragonNests } from './world/dragonNests';
 import { Minimap } from './game/minimap';
 import { ChunkManager, VIEW_DISTANCE } from './world/chunks';
 import { flightFloor, groundAt } from './world/terrain';
+import { Budget } from './world/steps';
+import { revealStep, setCompiler } from './world/reveal';
 
 // Offline play once installed to the home screen; the worker only exists in builds.
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
@@ -39,6 +41,8 @@ const debug = params.has('debug');
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+// Reading back each shader's log makes the browser wait for it to compile.
+renderer.debug.checkShaderErrors = import.meta.env.DEV;
 
 const HORIZON = new THREE.Color(0xcfeaf7);
 const ZENITH = new THREE.Color(0x4f9fe6);
@@ -153,6 +157,12 @@ let fps = 60;
 // rest of the view during the first second.
 chunks.prime(state.x, state.z, 3);
 
+// Scenery beyond the view is built a little each frame, then its shaders are
+// compiled out of sight, so neither can freeze a frame when it comes into view.
+const BUILD_MS = 3;
+const building = new Budget();
+setCompiler(sample => renderer.compile(sample, camera, scene));
+
 let last = performance.now();
 let worldTime = saved?.time ?? (debug ? Math.max(0,startCoordinate('time')) : 0);
 autosave(state,()=>worldTime,()=>hour);
@@ -163,11 +173,14 @@ function frame(now: number): void {
   chooser.poll();
   minimap.visible = !chooser.open;
   if (chooser.open) {
+    // Keep the land streaming in behind the menu, so it is all there when she picks.
+    chunks.update(state.x, state.z, 4);
     chooser.render(renderer, dt);
     return;
   }
   const controls=input.poll();
-  garden.prepare(state.x,state.z);
+  building.reset(BUILD_MS);
+  garden.prepare(state.x,state.z,building);
   stepFlight(state, controls, dt, flightFloor, skirtIslands, (s,elapsed,step)=>{
     avoidAirship(s,worldTime+elapsed,step,flightFloor);
     garden.avoid(s,worldTime+elapsed,step,s.yaw,flightFloor);
@@ -186,13 +199,13 @@ function frame(now: number): void {
   worldTime += dt;
   hour=advanceHour(hour,dt);
   chunks.animate(worldTime);
-  nests.update(state.x,state.y,state.z,worldTime);
+  nests.update(state.x,state.y,state.z,worldTime,building);
   marine.update(state.x,state.z,worldTime);
   flocks.update(state.x,state.z,worldTime);
   flyby.update(dt,state,dragon.breed);
-  magic.update(dt,worldTime,state);
-  transport.update(state.x,state.z,worldTime);
-  sanctuaries.update(state.x,state.z,worldTime);
+  magic.update(dt,worldTime,state,building);
+  transport.update(state.x,state.z,worldTime,building);
+  sanctuaries.update(state.x,state.z,worldTime,building);
   const moon=district?.zone.kind==='moonwood'?district.weight:0;
   const localNight=district?.zone.kind==='aurora'?district.weight:moon;
   const light=daylight(hour,localNight);
@@ -209,8 +222,9 @@ function frame(now: number): void {
   }
 
   weather.update(camera,worldTime,canvas.height,light,localNight);
-  garden.update(state.x,state.z,worldTime);
+  garden.update(state.x,state.z,worldTime,building);
   sky.position.copy(camera.position);
+  revealStep();
 
 
   renderer.render(scene, camera);

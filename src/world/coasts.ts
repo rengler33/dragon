@@ -5,14 +5,11 @@ import { hash01, simplex2, smoothstep } from './noise';
 
 export const coasts=['karst','emerald','cliffs','glacier','basalt','atoll','terrace','ice'] as const;
 export function coast(zone:District){
-  // Offshore provinces inherit the climate of their continent.
-  if(zone.z%16000===0){
-    const cold=climateBias(zone.x,zone.z);
-    return cold>.12?(zone.seed%2?'ice':'glacier'):cold<-.1?(zone.seed%2?'atoll':'karst')
-      :coasts[zone.seed%coasts.length];
-  }
-  const i=Math.round((zone.x-12000)/16000),j=Math.round((zone.z-8000)/16000);
-  return coasts[[0,1,4,5,6,2,3,7][(i+2*j)&7]];
+  if(!zone.seed && zone.kind==='bay')return 'karst';
+  const cold=climateBias(zone.x,zone.z);
+  return cold>.12?(zone.seed%2?'ice':'glacier'):cold<-.1?(zone.seed%2?'atoll':'karst')
+    :coasts[zone.seed%coasts.length];
+
 }
 export const arches=[{x:0,z:135},{x:-555,z:-485}];
 export const coveGate={x:0,z:465};

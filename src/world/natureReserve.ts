@@ -1,12 +1,13 @@
 import { luminousBark, moonFlowers } from './moonveil';
 import { parkModels } from './parkScenery';
-import { countryModels, countryEffects } from './countryScenery';
-import { wildModels,wildEffects } from './wildScenery';
+import { countryModels, countryEffectsSteps } from './countryScenery';
+import { wildModels,wildEffectsSteps } from './wildScenery';
 import { forestLight } from './fireflyWood';
 import { seaSurface } from './seaSurface';
 import * as T from 'three';
 import { Batch } from './batch';
-import { layout } from './districtLayout';
+import { layoutSteps } from './districtLayout';
+import { finish } from './steps';
 import { springLevel, type District } from './districts';
 import { hash01 } from './noise';
 import { groundAt } from './terrain';
@@ -129,10 +130,11 @@ function columns(b:Batch,seed:number){
 
 // Windfalls carry moss and a younger generation of conifers. Sample both
 // ends of each log so it rests on the bank even where the creek bends.
-function windfalls(zone:District){
+function* windfalls(zone:District){
   const b=new Batch();
   const rand=(i:number,k:number)=>hash01(i,k,zone.seed+816);
   for(let i=0;i<100;i++){
+    if(!(i&3))yield;
     const x=(i%2?1:-1)*(57+rand(i,1)**2*593),z=rand(i,2)*1400-700;
     const dx=(rand(i,3)-.5)*45,dz=25+rand(i,4)*26;
     const y=groundAt(zone.x+x,zone.z+z);
@@ -155,7 +157,7 @@ function windfalls(zone:District){
       }
     }
   }
-  return b.build();
+  return yield* b.steps();
 }
 
 function ferns(b:Batch){
@@ -179,13 +181,14 @@ function contour(x:number,q:number,p:number){
   return (lo+hi)/2;
 }
 
-function baths(group:T.Group,zone:District,water:T.ShaderMaterial){
+function* baths(group:T.Group,zone:District,water:T.ShaderMaterial){
   const b=new Batch(),color=new T.Color();
   for(let j=1;j<=11;j++){
     const surface=new Batch();
     const extent=510*Math.sqrt(1-((j-5.5)/6.5)**2);
     let x=-extent;
     while(x<extent-54){
+      yield;
       const width=Math.min(extent-x,94+hash01(j,Math.floor(x),zone.seed)*192);
       const y=12+j*16;
       let prev:Point[]=[],pool:Point[]=[];
@@ -212,15 +215,20 @@ function baths(group:T.Group,zone:District,water:T.ShaderMaterial){
       }
       x+=width+3;
     }
-    const sheet=new T.Mesh(surface.build()!,water);
+    const sheet=new T.Mesh((yield* surface.steps())!,water);
     sheet.position.y=12+j*16+2;
     group.add(sheet);
   }
-  return b.build()!;
+  return (yield* b.steps())!;
 }
 
 export function natureReserve(group:T.Group,zone:District){
-  const items=layout(zone);
+  return finish(natureReserveSteps(group,zone));
+}
+
+/** natureReserve(), pausing between pieces. */
+export function* natureReserveSteps(group:T.Group,zone:District){
+  const items=yield* layoutSteps(zone);
   const luminous=zone.kind==='moonwood'?luminousBark():undefined;
   const flowers=luminous?moonFlowers(group,zone.seed):undefined;
   const rand=(i:number,k:number)=>hash01(i,k,zone.seed);
@@ -246,19 +254,23 @@ export function natureReserve(group:T.Group,zone:District){
     });
     group.add(mesh);
   }
-  const wild=wildEffects(group,zone,mat);
-  const effects=countryEffects(group,zone,mat) ?? reserveEffects(group,zone,mat);
+  yield;
+  const wild=yield* wildEffectsSteps(group,zone,mat);
+  yield;
+  const effects=(yield* countryEffectsSteps(group,zone,mat)) ?? reserveEffects(group,zone,mat);
+  yield;
   const light=zone.kind==='redwoods'?forestLight(zone):undefined;
   if(light){
     group.add(light);
-    const logs=windfalls(zone);
+    yield;
+    const logs=yield* windfalls(zone);
     if(logs)group.add(new T.Mesh(logs,mat));
   }
   const water=zone.kind==='springs'?seaSurface():undefined;
   if(water){
     water.side=T.DoubleSide;
     water.uniforms.tint.value.setHex(0x12a7db);
-    group.add(new T.Mesh(baths(group,zone,water),mat));
+    group.add(new T.Mesh(yield* baths(group,zone,water),mat));
   }else{
     const draw={redwoods:redwood,pillars:pillar,basalt:columns,socotra:umbrella,...landscapeModels,...wildModels,...countryModels,...parkModels};
     if(!(zone.kind in draw))throw new Error('Missing reserve model');
@@ -266,7 +278,9 @@ export function natureReserve(group:T.Group,zone:District){
     for(const i of new Set(items.map(p=>p.variant))){
       const b=new Batch();
       model(b,zone.seed+i,i);
-      instances(b.build()!,items.filter(p=>p.variant===i));
+      yield;
+      instances((yield* b.steps())!,items.filter(p=>p.variant===i));
+      yield;
     }
   }
   if(zone.kind==='redwoods'||zone.kind==='socotra'){
@@ -281,12 +295,13 @@ export function natureReserve(group:T.Group,zone:District){
       }
     }
     for(let i=0;i<(zone.kind==='redwoods'?1500:170);i++){
+      if(!(i&31))yield;
       const x=rand(i,74)*1600-800,z=rand(i,75)*1600-800;
       if(x*x+z*z>820**2)continue;
       const y=groundAt(zone.x+x,zone.z+z);
       if(y>2)plants.push({kind:'tree',x,z,y,scale:.48+rand(i,76)*.88,yaw:i,height:0,radius:0,variant:0});
     }
-    instances(b.build()!,plants);
+    instances((yield* b.steps())!,plants);
   }
   return {group,update(t:number){
     flowers?.update(t);

@@ -1,3 +1,5 @@
+import { oceanHeight, shoreDistance } from '../src/world/continents';
+import { examples } from './generatedSites';
 import {it,expect} from 'vitest';
 import {Group,Mesh,Raycaster,Vector3} from 'three';
 import {flightFloor,heightAt} from '../src/world/terrain';
@@ -6,7 +8,7 @@ import {MarineLife} from '../src/world/marine';
 import {arrive,destinations} from '../src/game/destinations';
 import {stepFlight} from '../src/game/flight';
 import {skirtIslands} from '../src/world/islands';
-import {districtAt,nearestProvince} from '../src/world/districts';
+import {districtAt,nearbySites} from '../src/world/districts';
 import {bay} from '../src/world/bay';
 import {coasts,coast,arches} from '../src/world/coasts';
 import {mapFeatures,MAP_TILE} from '../src/world/mapTile';
@@ -20,21 +22,21 @@ it('mixes large oceans with continents and shallows',()=>{
     if(h< -60)deep++;
   }
   expect(wet/count).toBeGreaterThan(.35);
-  expect(wet/count).toBeLessThan(.44);
+  // Open crossings replace the old scatter of offshore islets.
+  expect(wet/count).toBeLessThan(.45);
   expect(deep/count).toBeGreaterThan(.22);
 });
 
 it('streams the eight coastlines and marks the extra regional sites on the map',()=>{
   const styles=new Set<string>();
-  for(let i=-4;i<4;i++){
-    const x=12000+i*16000;
-    const zone=districtAt(x,8000)!.zone;
+  for(const style of coasts){
+    const [zone]=examples('bay',1,d=>coast(d)===style);
     styles.add(coast(zone));
     const site=bay(new Group(),zone);
     site.update(20);
     expect(site.group.children.length).toBeGreaterThan(0);
     site.dispose();
-    const province=nearestProvince(x-8000,16000)!;
+    const province=zone;
     expect(districtAt(province.x,province.z)?.zone).toEqual(province);
     expect(mapFeatures(Math.floor(province.x/MAP_TILE),Math.floor(province.z/MAP_TILE)))
       .toContainEqual({x:province.x,z:province.z,icon:province.kind});
@@ -87,4 +89,50 @@ it('keeps wildlife and fleets on water and unloads them inland',()=>{
   expect(seen.size).toBe(5);
   ocean.update(0,0,0);
   expect(ocean.group.children).toHaveLength(0);
+});
+
+it('breaks the old 32 km alignment in both directions',()=>{
+  for(const [dx,dz] of [[32000,0],[0,32000]]){
+    let changed=0,total=0;
+    for(let x=-80000;x<=80000;x+=2000)for(let z=-80000;z<=80000;z+=2000){
+      if((shoreDistance(x,z)>0)!==(shoreDistance(x+dx,z+dz)>0))changed++;
+      total++;
+    }
+    expect(changed/total).toBeGreaterThan(.32);
+  }
+});
+
+it('keeps landmark centres, streamed scenery and map icons in sync across cell edges',()=>{
+  const seen=new Set<string>();
+  for(let x=-81000;x<=81000;x+=9000)for(let z=-81000;z<=81000;z+=9000){
+    for(const site of nearbySites(x,z)){
+      const key=site.x+','+site.z;
+      if(seen.has(key))continue;
+      seen.add(key);
+      for(const [dx,dz] of [[3100,0],[-3100,0],[0,3100],[0,-3100]]){
+        expect(nearbySites(site.x+dx,site.z+dz)).toContainEqual(site);
+      }
+      const icons=mapFeatures(Math.floor(site.x/MAP_TILE),Math.floor(site.z/MAP_TILE));
+      expect(icons).toContainEqual({icon:site.kind,x:site.x,z:site.z});
+      if('seed' in site)expect(districtAt(site.x,site.z)?.zone).toEqual(site);
+    }
+  }
+  expect(seen.size).toBeGreaterThan(80);
+});
+
+it('keeps deep ocean crossings free of emergent reefs and random destinations',()=>{
+  let samples=0;
+  for(let x=-81000;x<=81000;x+=750)for(let z=-81000;z<=81000;z+=750){
+    if(Math.hypot(x,z)<14500 || shoreDistance(x,z)>-3200)continue;
+    const shape={cut:0,peaks:0,granite:0,dome:0,plateau:0};
+    if(oceanHeight(x,z,500,shape)>-100)throw Error('Shallow ridge in deep ocean');
+    samples++;
+  }
+  expect(samples).toBeGreaterThan(1000);
+  for(let x=-81000;x<=81000;x+=9000)for(let z=-81000;z<=81000;z+=9000){
+    for(const site of nearbySites(x,z)){
+      if('seed' in site && !site.seed)continue;
+      expect(shoreDistance(site.x,site.z)).toBeGreaterThanOrEqual(-1200);
+    }
+  }
 });

@@ -1,5 +1,7 @@
 import * as T from 'three';
 import { styles,type Breed } from './roster';
+import type { Steps } from '../world/steps';
+import { bounds, sphere } from '../world/bounds';
 
 export type Point = [number, number, number];
 const tau = 2 * Math.PI;
@@ -7,26 +9,82 @@ const lerp = T.MathUtils.lerp;
 
 // Bake markings into each curved surface so they follow the mesh as it moves.
 export function surface(cols: number, rows: number, sample: (u: number, v: number, color: T.Color) => Point) {
-  const uv: number[] = [];
-  const xyz: number[] = [], rgb: number[] = [], indices: number[] = [];
-  const tint = new T.Color();
-  for (let j = 0; j <= rows; j++) {
-    for (let i = 0; i <= cols; i++) {
-      xyz.push(...sample(i / cols, j / rows, tint));
-      uv.push(i/cols, j/rows);
-      rgb.push(tint.r, tint.g, tint.b);
-      if (!i || !j) continue;
-      const d = j * (cols + 1) + i, a = d - cols - 2;
-      indices.push(a, a + 1, d, a, d, d - 1);
-    }
-  }
-  const g = new T.BufferGeometry();
-  g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
-  g.setAttribute('position', new T.Float32BufferAttribute(xyz, 3));
-  g.setAttribute('color', new T.Float32BufferAttribute(rgb, 3));
-  g.setIndex(indices);
+  const grid = new Grid(cols, rows, sample);
+  grid.sample(0, rows + 1);
+  const g = grid.geometry();
   g.computeVertexNormals();
   return g;
+}
+
+/** surface(), pausing every couple of thousand points. For sheets too large to build inside one frame. */
+export function* surfaceSteps(cols: number, rows: number, sample: (u: number, v: number, color: T.Color) => Point): Steps<T.BufferGeometry> {
+  const grid = new Grid(cols, rows, sample);
+  const slice = Math.max(1, Math.round(2000 / (cols + 1)));
+  for (let j = 0; j <= rows; j += slice) {
+    grid.sample(j, Math.min(rows + 1, j + slice));
+    yield;
+  }
+  const g = grid.geometry();
+  // The same sums, in the same order and rounding, as three.js computeVertexNormals.
+  const position = g.getAttribute('position').array as Float32Array, index = g.index!.array;
+  const normal = new Float32Array(position.length);
+  for (let start = 0; start < index.length; start += 30000) {
+    const end = Math.min(index.length, start + 30000);
+    for (let i = start; i < end; i += 3) {
+      const a = index[i] * 3, b = index[i + 1] * 3, c = index[i + 2] * 3;
+      const bx = position[b], by = position[b + 1], bz = position[b + 2];
+      const ux = position[c] - bx, uy = position[c + 1] - by, uz = position[c + 2] - bz;
+      const vx = position[a] - bx, vy = position[a + 1] - by, vz = position[a + 2] - bz;
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      normal[a] += nx; normal[a + 1] += ny; normal[a + 2] += nz;
+      normal[b] += nx; normal[b + 1] += ny; normal[b + 2] += nz;
+      normal[c] += nx; normal[c + 1] += ny; normal[c + 2] += nz;
+    }
+    yield;
+  }
+  for (let i = 0; i < normal.length; i += 3) {
+    const x = normal[i], y = normal[i + 1], z = normal[i + 2];
+    const scale = 1 / (Math.sqrt(x * x + y * y + z * z) || 1);
+    normal[i] = x * scale; normal[i + 1] = y * scale; normal[i + 2] = z * scale;
+  }
+  g.setAttribute('normal', new T.BufferAttribute(normal, 3));
+  g.boundingSphere = sphere(bounds(position));
+  return g;
+}
+
+/** The points of a surface, sampled a band of rows at a time. */
+class Grid {
+  private uv: number[] = [];
+  private xyz: number[] = [];
+  private rgb: number[] = [];
+  private indices: number[] = [];
+  private tint = new T.Color();
+
+  constructor(private cols: number, private rows: number,
+              private at: (u: number, v: number, color: T.Color) => Point) {}
+
+  sample(from: number, to: number): void {
+    const { cols, rows, at, uv, xyz, rgb, indices, tint } = this;
+    for (let j = from; j < to; j++) {
+      for (let i = 0; i <= cols; i++) {
+        xyz.push(...at(i / cols, j / rows, tint));
+        uv.push(i/cols, j/rows);
+        rgb.push(tint.r, tint.g, tint.b);
+        if (!i || !j) continue;
+        const d = j * (cols + 1) + i, a = d - cols - 2;
+        indices.push(a, a + 1, d, a, d, d - 1);
+      }
+    }
+  }
+
+  geometry(): T.BufferGeometry {
+    const g = new T.BufferGeometry();
+    g.setAttribute('uv', new T.Float32BufferAttribute(this.uv, 2));
+    g.setAttribute('position', new T.Float32BufferAttribute(this.xyz, 3));
+    g.setAttribute('color', new T.Float32BufferAttribute(this.rgb, 3));
+    g.setIndex(this.indices);
+    return g;
+  }
 }
 
 // Sweep a tapered cross section along a curve. The binormal stays in the

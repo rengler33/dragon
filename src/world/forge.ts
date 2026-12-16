@@ -1,3 +1,4 @@
+import { finish } from './steps';
 import * as T from 'three';
 import type { District } from './districts';
 import { Batch } from './batch';
@@ -10,7 +11,7 @@ const box=new T.BoxGeometry(),gem=new T.OctahedronGeometry(),shaft=new T.Cylinde
 const copper=0xb66b38,gold=0xf5b744,iron=0x302c40,granite=0x554c60,amber=0xffb532;
 type Point=[number,number,number];
 
-function mountain(zone:District){
+function* mountainSteps(zone:District){
   const b=new Batch(),tint=new T.Color();
   function face(a:Point,c:Point,d:Point,e:Point,color:number){
     tint.setHex(color);
@@ -27,6 +28,7 @@ function mountain(zone:District){
     return [[side*w,-4,z],[side*w,h*.69,z],[side*w*.68,h,z],[0,h,z]];
   }
   for(let z=-portal;z<portal;z+=20){
+    yield;
     for(let x=-mountainRadius;x<mountainRadius;x+=20){
       const a=top(x,z),c=top(x+20,z),d=top(x+20,z+20),e=top(x,z+20);
       const t=hash01(x,z,zone.seed);
@@ -39,6 +41,7 @@ function mountain(zone:District){
     }
   }
   for(const z of [-portal,portal]){
+    yield;
     for(let x=-mountainRadius;x<mountainRadius;x+=20){
       const bottom=(u:number):Point=>[u,Math.abs(u)<=100?193:0,z];
       const a=bottom(x),c=bottom(x+20);
@@ -58,11 +61,17 @@ function mountain(zone:District){
       face(a[1],a[2],[side*100,193,z],a[1],0x4a3e4e);
     }
   }
-  return b.build()!;
+  return (yield* b.steps())!;
 }
 
 export function forge(group:T.Group,zone:District){
-  group.add(new T.Mesh(mountain(zone),stone));
+  return finish(forgeSteps(group,zone));
+}
+
+/** forge(), pausing between pieces. */
+export function* forgeSteps(group:T.Group,zone:District){
+  group.add(new T.Mesh(yield* mountainSteps(zone),stone));
+  yield;
   const b=new Batch(),lit=new Batch();
   function block(color:number,x:number,y:number,z:number,w:number,h:number,d:number){
     b.add(box,color,x,y,z,w,h,d);
@@ -76,6 +85,7 @@ export function forge(group:T.Group,zone:District){
     block(copper,side*61,17,0,11,1.4,1210);
     light(amber,side*61,18,0,2,.8,1210);
     for(let i=-9;i<=9;i++){
+      yield;
       const z=i*60,w=vault(zone,z).width;
       const x=side*(w-29),h=vault(zone,z).height;
       const tint=z>180?0xff9025:z< -180?0xffcc55:0x48f4ff;
@@ -104,6 +114,7 @@ export function forge(group:T.Group,zone:District){
       }
     }
     for(const z of [-400,0,400]){
+      yield;
       const tint=z>0?0xff9232:z<0?0xffd358:0x52eaff;
       const h=vault(zone,z).height;
       for(let i=-2;i<=2;i++){
@@ -124,6 +135,7 @@ export function forge(group:T.Group,zone:District){
   }
   // Two stepped bronze gates, visible from either direction.
   for(const sign of [-1,1]){
+    yield;
     const z=sign*portal;
     for(const side of [-1,1]){
       for(let k=0;k<4;k++){
@@ -148,7 +160,8 @@ export function forge(group:T.Group,zone:District){
     for(const y of [192,226]) block(copper,0,y,z,221,6,62);
     for(let k=-4;k<=4;k++) lit.add(gem,k===0?0x66faff:amber,k*21,209,z+sign*31,k?6:14,k?10:22,6);
   }
-  group.add(new T.Mesh(b.build()!,stone),new T.Mesh(lit.build()!,glow));
+  const halls=(yield* b.steps())!,lamps=(yield* lit.steps())!;
+  group.add(new T.Mesh(halls,stone),new T.Mesh(lamps,glow));
   // Floating embers between the great piers.
   const dust=new T.BufferGeometry(),positions=[];
   for(let i=0;i<1000;i++) positions.push(280*hash01(i,1,zone.seed)-140,170*hash01(i,2,zone.seed)+19,1120*hash01(i,3,zone.seed)-560);

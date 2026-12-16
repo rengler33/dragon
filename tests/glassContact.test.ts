@@ -1,3 +1,4 @@
+import { examples } from './generatedSites';
 import {expect,it} from 'vitest';
 import {Box3,Fog,Mesh,Vector3} from 'three';
 import {GlassGarden} from '../src/world/glassGarden';
@@ -42,8 +43,8 @@ it('keeps the rider outside moving bells while hovering',()=>{
 });
 
 it('corrects contact at the rendered glass in rotated gardens',()=>{
-  for(const x of [0,16000,-16000]){
-    garden.update(x,5200,5);
+  for(const {x,z} of examples('glass',3)){
+    garden.update(x,z,5);
     garden.group.updateMatrixWorld(true);
     for(const obj of garden.group.children.slice(1)){
       if(!(obj instanceof Mesh))continue;
@@ -58,8 +59,8 @@ it('corrects contact at the rendered glass in rotated gardens',()=>{
 
 it('keeps the full jellyfish meshes clear of the glass and each other through a complete rotation cycle',()=>{
   const site=new GlassGarden(new Fog(0,200,1664));
-  for(const x of [0,16000,-16000,32000,-48000]){
-    site.update(x,5200,0);
+  for(const {x,z} of examples('glass',5)){
+    site.update(x,z,0);
     site.group.updateMatrixWorld(true);
     const objects=site.group.children.slice(1);
     const glass=objects.slice(0,-8).map(m=>new Box3().setFromObject(m,true));
@@ -67,7 +68,7 @@ it('keeps the full jellyfish meshes clear of the glass and each other through a 
     if(x===0)for(const jelly of jellies)expect(jelly.position.y).toBeLessThan(260);
     // Five bobs and three turns return the entire mesh to its starting pose.
     for(let k=0;k<120;k++){
-      site.update(x,5200,k*10*Math.PI/(120*.35));
+      site.update(x,z,k*10*Math.PI/(120*.35));
       site.group.updateMatrixWorld(true);
       const bounds=glass.slice();
       for(const jelly of jellies){

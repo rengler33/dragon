@@ -1,10 +1,12 @@
-import { VIEW_DISTANCE } from './visibility';
+import { BUILD_LEAD, VIEW_DISTANCE } from './visibility';
+import { Budget, Job } from './steps';
+import { warm } from './reveal';
 import { airshipCenter, airshipPose } from './airship';
 import * as T from 'three';
 import { Parts } from '../game/parts';
 import type { Point } from '../game/dragonSurfaces';
 import { roadDistance } from './roads';
-import { railOrigin, railLength, railPose, stations, trainAt } from './railway';
+import { railLength, railPose, stations, trainAt } from './railway';
 
 const metal=0x213643,gold=0xe7ad4b,cream=0xffe7b6,teal=0x087375,red=0xa72827;
 const material=new T.MeshPhongMaterial({vertexColors:true,shininess:21,side:T.DoubleSide});
@@ -80,8 +82,12 @@ function platform(p:Parts,index:number){
   }
 }
 
-function railway(){
-  const group=new T.Group(),engine=coach(true),car=coach(false);
+// Pauses between pieces, so the line never has to be built inside one frame.
+function* railway(){
+  const group=new T.Group(),engine=coach(true);
+  yield;
+  const car=coach(false);
+  yield;
   const train=[engine,...Array.from({length:5},()=>car.clone()),engine.clone()];
   const smoke=Array.from({length:14},()=>new T.Mesh(puff,vapor));
   group.add(...train,...smoke);
@@ -90,6 +96,7 @@ function railway(){
   for(let start=0;start<count;start+=32){
     const p=new Parts();
     for(let i=start;i<Math.min(count,start+32);i++){
+      if(!(i&7))yield;
       const {point,yaw,grade}=railPose((i+.5)*span);
       const first=p.pieces.length;
       // The bank buries the bridge deck on land, leaving a strip of ballast.
@@ -105,16 +112,19 @@ function railway(){
         block(p,0xb8a482,[x,y-4,z],[11,3,7],yaw);
       }
     }
-    group.add(p.mesh(material));
+    group.add(yield* p.meshSteps(material));
   }
   const platforms=new Parts();
-  stations.forEach((_,i)=>platform(platforms,i));
+  for(let i=0;i<stations.length;i++){
+    yield;
+    platform(platforms,i);
+  }
   for(const d of [2,railLength-2]){
     const {point:{x,y,z},yaw}=railPose(d);
     block(platforms,metal,[x,y+1,z],[2,2,6],yaw);
     block(platforms,red,[x,y+2.4,z],[2.4,1,7],yaw);
   }
-  group.add(platforms.mesh(material));
+  group.add(yield* platforms.meshSteps(material));
   return {group,update(t:number){
     const {distance}=trainAt(t);
     train.forEach((node,i)=>{
@@ -136,12 +146,13 @@ function railway(){
 const puff=new T.DodecahedronGeometry(1);
 const vapor=new T.MeshLambertMaterial({color:0xfbf5ee,transparent:true,opacity:.6,depthWrite:false});
 
-function zeppelin(){
+function* zeppelin(){
   const p=new Parts();
   // Longitudinal gores, reinforcing hoops and a pair of gold pinstripes.
   const radii=[0,9,15,20,23,25,26,26,25.6,24,21,17,12,7,2];
   const profile=radii.map((r,i)=>new T.Vector2(r,86-i*12));
   for(let i=0;i<24;i++){
+    if(!(i&3))yield;
     const a=tau*i/24;
     const shape=new T.LatheGeometry(profile,3,a,tau/24);
     p.add(i%12===0||i%12===11?teal:i%2?0xffe6b4:0xf3c985,[0,0,0],[1,1,1],[0,0,-Math.PI/2],shape);
@@ -150,10 +161,12 @@ function zeppelin(){
       p.rod(i%6?0xa96f35:gold,at(j),at(j+1),i%6?.17:.32);
     }
   }
+  yield;
   for(const j of [2,3,5,9,11,12]){
     p.add(j===2||j===12?teal:gold,[86-j*12,0,0],[1,1,1],[0,Math.PI/2,0],
       new T.TorusGeometry(radii[j],j===2||j===12?1.6:.63,6,48));
   }
+  yield;
   for(const s of [-1,1]){
     // Compass rose on the side of the envelope.
     p.add(gold,[4,0,s*26.5],[9,9,.58]);
@@ -170,6 +183,7 @@ function zeppelin(){
     p.tint(g,teal);
     p.rod(gold,[-67,34*Math.cos(i*Math.PI/2),34*Math.sin(i*Math.PI/2)],[-31,13*Math.cos(i*Math.PI/2),13*Math.sin(i*Math.PI/2)],.85);
   }
+  yield;
   p.add(metal,[3,-34,0],[29,5.3,6.9]);
   block(p,0x865032,[4,-31,0],[43,7,12]);
   block(p,gold,[4,-27,0],[47,1,14]);
@@ -185,7 +199,7 @@ function zeppelin(){
     }
   }
   const group=new T.Group();
-  group.add(p.mesh(material));
+  group.add(yield* p.meshSteps(material));
   const props:T.Mesh[]=[];
   for(const s of [-1,1]) for(const x of [-15,18]){
     const rotor=new Parts();
@@ -205,31 +219,54 @@ function zeppelin(){
   }};
 }
 
+type Built<F extends ()=>Generator<void,unknown,void>>=ReturnType<F> extends Generator<void,infer R,void> ? R : never;
+const NOW=new Budget();
+
 export class Transport {
   readonly group=new T.Group();
-  private train?:ReturnType<typeof railway>;
-  private ship?:ReturnType<typeof zeppelin>;
+  private train?:Built<typeof railway>;
+  private ship?:Built<typeof zeppelin>;
+  private laying?:Job<Built<typeof railway>>;
+  private fitting?:Job<Built<typeof zeppelin>>;
   private sky=new T.Group();
   constructor(){ this.group.add(this.sky); }
-  update(x:number,z:number,t:number){
-    const rail=railOrigin(x,z);
-    const near=Math.hypot(x-rail.x+1000,z-rail.z-1150)<VIEW_DISTANCE+1750;
-    if(near && !this.train){
-      this.train=railway();
-      this.group.add(this.train.group);
+
+  /**
+   * @param budget time this frame may spend building. With one, the railway
+   *   and the airship are started early and built a little each frame.
+   *   Without, they are built whole.
+   */
+  update(x:number,z:number,t:number,budget?:Budget){
+    const lead=budget?BUILD_LEAD:0;
+    const far=Math.hypot(x+1000,z-1150),near=far<VIEW_DISTANCE+1750;
+    if(!this.train && far<VIEW_DISTANCE+1750+lead){
+      this.laying??=new Job(railway());
+      // Once it may be in view, it has to be finished now.
+      this.train=this.laying.advance(!budget || near?NOW:budget);
+      if(this.train){
+        this.laying=undefined;
+        this.train.group.visible=false;
+        this.group.add(this.train.group);
+        warm(this.train.group);
+      }
     }
     if(this.train){
       this.train.group.visible=near;
-      this.train.group.position.set(rail.x,0,rail.z);
       if(near) this.train.update(t);
     }
     const {x:sx,z:sz}=airshipCenter(x,z);
-    this.sky.visible=Math.hypot(x-sx,z-sz)<VIEW_DISTANCE+650;
-    if(!this.sky.visible) return;
-    if(!this.ship){
-      this.ship=zeppelin();
-      this.sky.add(this.ship.group);
+    const away=Math.hypot(x-sx,z-sz);
+    this.sky.visible=away<VIEW_DISTANCE+650;
+    if(!this.ship && away<VIEW_DISTANCE+650+lead){
+      this.fitting??=new Job(zeppelin());
+      this.ship=this.fitting.advance(!budget || this.sky.visible?NOW:budget);
+      if(this.ship){
+        this.fitting=undefined;
+        this.sky.add(this.ship.group);
+        warm(this.ship.group);
+      }
     }
+    if(!this.sky.visible || !this.ship) return;
     this.ship.update(t,x,z);
   }
 }

@@ -4,7 +4,8 @@ import { surface } from '../game/dragonSurfaces';
 import { Batch } from './batch';
 import { arch, palm } from './bay';
 import { coveGate } from './coasts';
-import { layout } from './districtLayout';
+import { layoutSteps } from './districtLayout';
+import { finish } from './steps';
 import type { District } from './districts';
 import { branch, rock } from './reserveShapes';
 import { hash01 } from './noise';
@@ -38,9 +39,10 @@ function skullGate(b:Batch){
   }
 }
 
-function ship(color:number){
+function* ship(color:number){
   const p=new Parts();
   hull(p,0x39212a);
+  yield;
   p.add(wood,[0,6,-12],[8.8,4,10],undefined,box);
   p.add(gold,[0,8,-12],[10,.55,11],undefined,box);
   for(let i=-2;i<=2;i++)p.add(0xffdd77,[i*1.65,6,-17],[1.22,2,.25],undefined,box);
@@ -53,6 +55,7 @@ function ship(color:number){
   p.rod(wood,[0,6.5,22],[0,24,9],.085);
   p.rod(wood,[0,3,12],[0,7,24],.44,.13);
   for(const z of [-5,9]){
+    yield;
     const top=z<0?32:26;
     p.rod(wood,[0,4,z],[0,top,z],.47,.21);
     p.rod(wood,[0,top-3,z],[0,top-1.9,z],1.05,1.5);
@@ -78,16 +81,17 @@ function ship(color:number){
       }));
     }
   }
-  return p.mesh(mat);
+  return yield* p.meshSteps(mat);
 }
 
-function wharf(b:Batch){
+function* wharf(b:Batch){
   // Two raised boardwalks tie the stilt houses to the beach.
   for(const s of [-1,1])for(let i=0;i<41;i++){
     const x=265+4*i,z=s*208;
     b.add(box,i%3?0xb97b46:0xa96938,x,8,z,3.97,2,14);
     if(i%4===0)for(const edge of [-7,7])b.add(post,wood,x,1,z+edge,1.2,22,1.2);
   }
+  yield;
   for(let i=-55;i<=55;i++){
     b.add(box,i%3?0xb97b46:0xa96938,265,8,i*4,21,2,3.93);
     if(i%5===0)for(const s of [-1,1]){
@@ -95,6 +99,7 @@ function wharf(b:Batch){
       b.add(post,ivory,265+s*10,10,i*4,1.4,1.3,1.4);
     }
   }
+  yield;
   for(let i=-3;i<=3;i++){
     const z=i*54,h=i===0?40:18+(i+4)%3*6;
     const paint=[0xdb6943,0xf1bd61,0x2c9993,0xbf3c36,0x5593b2,0xf18e42,0x598e75][i+3];
@@ -153,14 +158,28 @@ function treasure(b:Batch){
 }
 
 export function pirateCove(group:T.Group,zone:District){
+  return finish(pirateCoveSteps(group,zone));
+}
+
+/** pirateCove(), pausing between pieces. */
+export function* pirateCoveSteps(group:T.Group,zone:District){
   const b=new Batch();
   skullGate(b);
-  wharf(b);
+  yield;
+  yield* wharf(b);
+  yield;
   treasure(b);
-  for(const item of layout(zone))if(item.kind==='tree')palm(b,item.x,item.y,item.z,item.scale,item.yaw);
+  yield;
+  let planted=0;
+  const items=yield* layoutSteps(zone);
+  for(const item of items)if(item.kind==='tree'){
+    palm(b,item.x,item.y,item.z,item.scale,item.yaw);
+    if(!(++planted&15))yield;
+  }
   // Break up the bare cliff rims with clusters of wind-pruned foliage and
   // leave the pale sand around the treasure and the wharf clear.
   for(let i=0;i<1250;i++){
+    if(!(i&31))yield;
     const a=i*2.4,r=510+hash01(i,3,zone.seed)*130;
     const x=Math.cos(a)*r,z=Math.sin(a)*r;
     if(Math.abs(x)<144)continue;
@@ -170,8 +189,11 @@ export function pirateCove(group:T.Group,zone:District){
     b.add(rock,0x665d50,x,y-size*.57,z,size*.84,size,size*.74,a);
     b.add(rock,[0x165c39,0x337f31,0x549437,0x86aa33][i%4],x,y+2,z,size,size*.62,size*.87,a);
   }
-  const shore=new T.Mesh(b.build()!,mat);
-  const flagship=ship(ink),brig=ship(0x662447);
+  const shore=new T.Mesh((yield* b.steps())!,mat);
+  const flagship=yield* ship(ink);
+  yield;
+  const brig=yield* ship(0x662447);
+  yield;
   flagship.scale.setScalar(3.1);
   brig.scale.setScalar(2.1);
   const glint=new T.OctahedronGeometry();

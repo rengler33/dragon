@@ -12,7 +12,8 @@ export const NEST_MIN_HEIGHT = 440;
 export interface NestSite { x:number; y:number; z:number; seed:number }
 
 function summit(i:number,j:number):NestSite|null {
-  if(hash01(i,j,WORLD_SEED+17580)>.7)return null;
+  // More exposed mountains outside the home region. Keep eggs rare there.
+  if(hash01(i,j,WORLD_SEED+17580)>(Math.hypot(i,j)<4 ? .7 : .34))return null;
   const cx=i*NEST_CELL,cz=j*NEST_CELL;
   let x=cx,z=cz,y=-Infinity;
   // Take a coarse survey and then climb the most promising ridge. Stay

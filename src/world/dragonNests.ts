@@ -4,6 +4,8 @@ import { surface } from '../game/dragonSurfaces';
 import { hash01 } from './noise';
 import { NEST_CELL, nestSite, type NestSite } from './nestSites';
 import { VIEW_DISTANCE } from './visibility';
+import { Budget, Job } from './steps';
+import { hurry, show, withdraw } from './reveal';
 
 const palette=[0x23d8c9,0xff6988,0xa07aff,0xffa02d,0x58adff,0x92da48];
 const bark=[0x693726,0x94532e,0xc57d3c,0xe7aa57];
@@ -13,7 +15,10 @@ const starlight=new T.MeshBasicMaterial({color:0xffee84});
 const star=new T.OctahedronGeometry();
 const tau=2*Math.PI;
 
-function buildNest(site:NestSite){
+const NOW=new Budget();
+
+// Pauses between pieces, so a nest never has to be built inside one frame.
+function* buildNest(site:NestSite){
   const p=new Parts();
   const roll=(i:number,k:number)=>hash01(i,k,site.seed);
   // A stone shelf beneath a bowl of interlocking branches and golden straw.
@@ -21,11 +26,13 @@ function buildNest(site:NestSite){
   p.add(0x643222,[0,4,0],[32,7,32],undefined,twig);
   p.add(0xf2b651,[0,8,0],[27,4,27],undefined,twig);
   for(let i=0;i<90;i++){
+    if(!(i&15))yield;
     const angle=i*2.4,r=14+12*roll(i,17);
     p.add(i%2?0xffdc88:0xd88531,[r*Math.sin(angle),11-r*.056,r*Math.cos(angle)],
       [5.3,.5,.82],[0,angle+roll(i,16),.13],twig);
   }
   for(let j=0;j<5;j++)for(let i=0;i<19;i++){
+    if(!(i&7))yield;
     const a=(i+j*.45)*tau/19;
     const r=26+j*1.3+roll(i,j)*2;
     const end=(v:number,h:number):[number,number,number]=>[r*Math.sin(v),4+j*1.8+h,r*Math.cos(v)];
@@ -36,6 +43,7 @@ function buildNest(site:NestSite){
     }
   }
   for(let i=0;i<3;i++){
+    yield;
     const a=site.seed%31+i*tau/3;
     const x=11*Math.sin(a),z=11*Math.cos(a);
     const color=palette[(site.seed+2*i)%palette.length];
@@ -48,6 +56,7 @@ function buildNest(site:NestSite){
     });
     egg.scale(size,size,size).translate(x,18,z);
     p.pieces.push(egg);
+    yield;
     for(let j=0;j<24;j++){
       const v=.21+roll(j,i)*.73,t=j*2.4;
       const r=9.6*size*Math.sqrt(1-v*v)*(1-.19*v);
@@ -56,7 +65,8 @@ function buildNest(site:NestSite){
         [s,s,.38],[-Math.asin(v),t,0],twig);
     }
   }
-  const mesh=p.mesh(nestMaterial);
+  yield;
+  const mesh=yield* p.meshSteps(nestMaterial);
   mesh.position.set(site.x,site.y,site.z);
   const sparks=new T.InstancedMesh(star,starlight,42);
   sparks.boundingSphere=new T.Sphere(new T.Vector3(0,55,0),94);
@@ -92,37 +102,65 @@ function buildNest(site:NestSite){
 
 // Only survey new cells when crossing a grid boundary. The map borrows
 // the visible sites directly, so undiscovered eggs don't leak into map tiles.
+type Nest=ReturnType<typeof buildNest> extends Generator<void,infer N,void> ? N : never;
+
 export class DragonNests {
   readonly group=new T.Group();
   readonly hints:NestSite[]=[];
-  private active=new Map<NestSite,ReturnType<typeof buildNest>>();
+  private active=new Map<NestSite,Nest>();
+  /** Nests still being put together, out of sight. */
+  private jobs=new Map<NestSite,Job<Nest>>();
   private cx=NaN;
   private cz=NaN;
+  /** Cells whose nest has yet to be looked for, and the nests found so far. */
+  private search:[number,number][]=[];
+  private nearby=new Set<NestSite>();
 
-  update(x:number,y:number,z:number,t:number){
+  /**
+   * @param budget time this frame may spend building. With one, a nest is
+   *   built a little each frame. Without, it is built whole.
+   */
+  update(x:number,y:number,z:number,t:number,budget?:Budget){
     const cx=Math.round(x/NEST_CELL),cz=Math.round(z/NEST_CELL);
+    // At the start and after a sky jump a nest may be in view, so nothing can wait.
+    let arrived=false;
     if(this.cx!==cx || this.cz!==cz){
+      arrived=!(Math.abs(cx-this.cx)<=1 && Math.abs(cz-this.cz)<=1);
       this.cx=cx;this.cz=cz;
-      const nearby=new Set<NestSite>();
-      for(let i=cx-1;i<=cx+1;i++)for(let j=cz-1;j<=cz+1;j++){
-        const site=nestSite(i,j);
-        if(!site)continue;
-        nearby.add(site);
-        if(!this.active.has(site)){
-          const nest=buildNest(site);
-          this.group.add(nest.mesh);
-          this.active.set(site,nest);
-        }
+      this.search=[];
+      this.nearby=new Set();
+      for(let i=cx-1;i<=cx+1;i++)for(let j=cz-1;j<=cz+1;j++)this.search.push([i,j]);
+    }
+    // Finding a summit takes a survey of the ground. A newly entered cell is
+    // still far off, so the surveys can be taken one or two a frame.
+    while(this.search.length && (!budget || arrived || budget.allows())){
+      const [i,j]=this.search.shift()!;
+      const site=budget && !arrived?budget.spend(()=>nestSite(i,j)):nestSite(i,j);
+      if(site){
+        this.nearby.add(site);
+        if(!this.active.has(site) && !this.jobs.has(site))this.jobs.set(site,new Job(buildNest(site)));
       }
-      for(const [site,nest] of this.active)if(!nearby.has(site)){
-        this.group.remove(nest.mesh);
+      if(this.search.length)continue;
+      for(const site of this.jobs.keys())if(!this.nearby.has(site))this.jobs.delete(site);
+      for(const [site,nest] of this.active)if(!this.nearby.has(site)){
+        withdraw(nest.mesh);
         nest.dispose();
         this.active.delete(site);
       }
     }
+    for(const [site,job] of this.jobs){
+      // Close enough to be in view, it has to be finished now.
+      const urgent=!budget || Math.hypot(site.x-x,site.z-z)<VIEW_DISTANCE+60;
+      const nest=job.advance(urgent?NOW:budget);
+      if(!nest)continue;
+      this.jobs.delete(site);
+      this.active.set(site,nest);
+      show(this.group,nest.mesh,urgent);
+    }
     this.hints.length=0;
     for(const [site,nest] of this.active){
       nest.mesh.visible=Math.hypot(site.x-x,site.z-z)<VIEW_DISTANCE+60;
+      if(nest.mesh.visible)hurry(nest.mesh);
       if(nest.mesh.visible && nest.update(x,y,z,t))this.hints.push(site);
     }
   }

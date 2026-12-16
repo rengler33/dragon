@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { Batch } from './batch';
+import { finish } from './steps';
 import { branch, quad, rock, radial } from './reserveShapes';
 import { brook, cottages, footbridges, mill } from './highCountry';
 import type { District } from './districts';
@@ -112,10 +113,16 @@ function tussock(b:Batch,seed:number,i:number){
 export const countryModels={hollow,tussock,glacial:beech};
 
 export function countryEffects(group:T.Group,zone:District,material:T.Material){
+  return finish(countryEffectsSteps(group,zone,material));
+}
+
+/** countryEffects(), pausing between pieces. */
+export function* countryEffectsSteps(group:T.Group,zone:District,material:T.Material){
   if(zone.kind!=='hollow')return;
   const b=new Batch(),tint=new T.Color(0xd7aa62);
   const height=(x:number,z:number)=>groundAt(zone.x+x,zone.z+z);
   for(const p of cottages){
+    yield;
     const x=p.x+22*Math.sin(p.yaw),z=p.z+22*Math.cos(p.yaw);
     const end=brook(z+46)+Math.sign(x)*56;
     const point=(i:number,s:number):[number,number,number]=>{
@@ -127,6 +134,7 @@ export function countryEffects(group:T.Group,zone:District,material:T.Material){
   for(const z of footbridges){
     const x=brook(z);
     for(let i=-13;i<=13;i++){
+      if(!((i+13)&3))yield;
       const y=13-7*(i/13)**2;
       b.add(box,0xa46a34,x+i*4,y,z,4.2,1.8,15);
       for(const s of [-1,1]){
@@ -135,7 +143,7 @@ export function countryEffects(group:T.Group,zone:District,material:T.Material){
       }
     }
   }
-  group.add(new T.Mesh(b.build()!,material));
+  group.add(new T.Mesh((yield* b.steps())!,material));
   const sails=new Batch();
   for(let i=0;i<4;i++){
     const a=i*Math.PI/2;

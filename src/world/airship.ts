@@ -1,9 +1,14 @@
+import { hash01 } from './noise';
+import { WORLD_SEED } from './seed';
 import { FLIGHT } from "../game/flight";
 
 type Position={x:number;y:number;z:number};
 
 export function airshipCenter(x:number,z:number){
-  return {x:16000*Math.round((x-2860)/16000)+2860,z:16000*Math.round((z-2060)/16000)+2060};
+  const i=Math.round((x-2860)/26000),j=Math.round((z-2060)/26000);
+  if(!i && !j)return {x:2860,z:2060};
+  return {x:2860+i*26000+18000*(hash01(i,j+41,WORLD_SEED+111)-.5),
+    z:2060+j*26000+18000*(hash01(i,j+41,WORLD_SEED+112)-.5)};
 }
 
 // The envelope's long axis is local +X. Its heading follows the oval's tangent.

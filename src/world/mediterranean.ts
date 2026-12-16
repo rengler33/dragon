@@ -2,6 +2,7 @@ import { lampMaterial } from './nightLights';
 import * as T from 'three';
 import { Batch } from './batch';
 import { houses } from './terraces';
+import { finish } from './steps';
 
 const cube=new T.BoxGeometry(),pot=new T.CylinderGeometry(1,.72,1,8),bush=new T.DodecahedronGeometry();
 const chalk=0xfffdf2,trim=0xfff4d9,iron=0x323738,shade=0x342e2b;
@@ -112,6 +113,11 @@ function house(variant:number,shore:boolean){
 }
 
 export function mediterranean(group:T.Group,seed:number){
+  return finish(mediterraneanSteps(group,seed));
+}
+
+/** mediterranean(), pausing after each kind of house. */
+export function* mediterraneanSteps(group:T.Group,seed:number){
   const sites=houses(seed),meshes:T.InstancedMesh[]=[];
   const obj=new T.Object3D();
   for(const shore of [false,true])for(let v=0;v<=8;v++){
@@ -127,6 +133,7 @@ export function mediterranean(group:T.Group,seed:number){
     });
     group.add(mesh);
     meshes.push(mesh);
+    yield;
   }
   return ()=>{for(const mesh of meshes){mesh.geometry.dispose();mesh.dispose();}};
 }

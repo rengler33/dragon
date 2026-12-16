@@ -4,7 +4,7 @@ import { Group,InstancedMesh,Mesh,Raycaster,Vector3 } from 'three';
 import { expect,it } from 'vitest';
 import { arrive,destinations } from '../src/game/destinations';
 import { createFlightState,stepFlight } from '../src/game/flight';
-import { districtAt,nearestProvince } from '../src/world/districts';
+import { districtAt } from '../src/world/districts';
 import { skirtIslands } from '../src/world/islands';
 import { natureReserve } from '../src/world/natureReserve';
 import { flightFloor,heightAt } from '../src/world/terrain';
@@ -16,8 +16,8 @@ const places=['Redwood Creek','Sky Pillars','Pearl Springs','Basalt Sound','Drag
   'Crown of Falls','Jade Staircase','Petal Peak','Ghost Pan','Tiger Gorge','Cactus Sunset','Red Planet','Moonveil Forest'];
 it.each(places)('gives %s a mapped, unobstructed route at full speed',name=>{
   const state=arrive(destinations.find(d=>d.name===name)!);
-  const zone=nearestProvince(state.x,state.z)!;
-  expect(districtAt(state.x,state.z)?.zone).toEqual(zone);
+  const zone=districtAt(state.x,state.z)!.zone;
+  expect(zone.seed).toBe(0);
   expect(mapFeatures(Math.floor(zone.x/MAP_TILE),Math.floor(zone.z/MAP_TILE)))
     .toContainEqual({x:zone.x,z:zone.z,icon:zone.kind});
   const site=natureReserve(new Group(),zone);

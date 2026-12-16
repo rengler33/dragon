@@ -6,11 +6,12 @@ import { hash01 } from './noise';
 import { sailLocal, vessel } from './vessels';
 import { boatAt, type Boat } from './boats';
 import { villageAt } from './terrain';
-import { balloonGeometry, sceneryGeometry, millRotor } from './scenery';
+import { balloonGeometry, millRotor } from './scenery';
 import * as THREE from 'three';
-import { buildChunkData, buildChunkIndices, CHUNK_SIZE, type ChunkData } from './chunkData';
+import { buildChunkIndices, CHUNK_SIZE } from './chunkData';
+import { buildChunk, sphere, unpack, type BuiltChunk } from './chunkBuild';
 import { terrainMaterial } from './terrainMaterial';
-import { useDetail, waterfallGeometry, waterfallMaterial } from './waterfalls';
+import { useDetail, waterfallMaterial } from './waterfalls';
 
 interface Chunk {
   cx: number;
@@ -29,9 +30,9 @@ export { VIEW_RADIUS_CHUNKS, VIEW_DISTANCE } from './visibility';
 
 /**
  * Keeps a disc of terrain chunks loaded around the player, nearest first, and
- * drops them once they fall well outside the disc. In the browser the heavy
- * part of each chunk is built by background workers and only finished here.
- * Without workers (in tests) everything is built in place.
+ * drops them once they fall well outside the disc. In the browser each chunk
+ * is built by background workers and only turned into meshes here. Without
+ * workers (in tests) everything is built in place.
  */
 export class ChunkManager {
   readonly group = new THREE.Group();
@@ -54,18 +55,32 @@ export class ChunkManager {
   /** Chunks a worker is building now. */
   private readonly requested = new Set<string>();
   /** Chunks a worker has built that still need their meshes made. */
-  private readonly ready: ChunkData[] = [];
+  private readonly ready: BuiltChunk[] = [];
 
   constructor() {
     if (typeof Worker === 'undefined') return;
-    for (let k = 0; k < 2; k++) {
+    // Leave two cores for the game and the browser: four workers on a tablet, two on a small phone.
+    const count = Math.max(2, Math.min(4, (navigator.hardwareConcurrency || 4) - 2));
+    for (let k = 0; k < count; k++) {
       const worker = new Worker(new URL('./chunkWorker.ts', import.meta.url), { type: 'module' });
-      worker.onmessage = (e: MessageEvent<ChunkData>) => {
-        this.requested.delete(`${e.data.cx},${e.data.cz}`);
+      worker.onmessage = (e: MessageEvent<BuiltChunk>) => {
+        this.requested.delete(`${e.data.data.cx},${e.data.data.cz}`);
         this.ready.push(e.data);
         this.idle.push(worker);
+        // Straight on to the next chunk. Waiting for the next frame would leave the worker idle most of the time.
+        this.dispatch();
       };
       this.idle.push(worker);
+    }
+  }
+
+  /** Hand the nearest missing chunks to whichever workers are free. */
+  private dispatch(): void {
+    while (this.idle.length > 0 && this.pending.length > 0) {
+      const next = this.pending.pop()!, id = `${next.cx},${next.cz}`;
+      if (this.chunks.has(id) || this.requested.has(id)) continue;
+      this.requested.add(id);
+      this.idle.pop()!.postMessage({ cx: next.cx, cz: next.cz });
     }
   }
 
@@ -110,19 +125,13 @@ export class ChunkManager {
       }
       return;
     }
-    // Hand the nearest missing chunks to whichever workers are free.
-    while (this.idle.length > 0 && this.pending.length > 0) {
-      const next = this.pending.pop()!, id = `${next.cx},${next.cz}`;
-      if (this.chunks.has(id) || this.requested.has(id)) continue;
-      this.requested.add(id);
-      this.idle.pop()!.postMessage({ cx: next.cx, cz: next.cz });
-    }
+    this.dispatch();
     // Make meshes for what has come back. A chunk the player has since left behind is dropped.
     while (this.ready.length > 0) {
-      const data = this.ready.shift()!;
-      const dx = data.cx - this.center.cx, dz = data.cz - this.center.cz;
-      if (dx * dx + dz * dz > (VIEW_RADIUS_CHUNKS + 1.5) ** 2 || this.chunks.has(`${data.cx},${data.cz}`)) continue;
-      this.finish(data);
+      const built = this.ready.shift()!, { cx, cz } = built.data;
+      const dx = cx - this.center.cx, dz = cz - this.center.cz;
+      if (dx * dx + dz * dz > (VIEW_RADIUS_CHUNKS + 1.5) ** 2 || this.chunks.has(`${cx},${cz}`)) continue;
+      this.finish(built);
       if (performance.now() - start >= budgetMs) break;
     }
   }
@@ -173,10 +182,11 @@ export class ChunkManager {
   }
 
   private load(cx: number, cz: number): void {
-    this.finish(buildChunkData(cx, cz));
+    this.finish(buildChunk(cx, cz));
   }
 
-  private finish(data: ChunkData): void {
+  private finish(built: BuiltChunk): void {
+    const { data, halos } = built;
     const { cx, cz } = data;
 
     const geometry = new THREE.BufferGeometry();
@@ -211,7 +221,7 @@ export class ChunkManager {
       treeGeometry.setAttribute('position', new THREE.BufferAttribute(data.treePositions, 3));
       treeGeometry.setAttribute('normal', new THREE.BufferAttribute(data.treeNormals, 3));
       treeGeometry.setAttribute('color', new THREE.BufferAttribute(data.treeColors, 3));
-      treeGeometry.computeBoundingSphere();
+      treeGeometry.boundingSphere = sphere(built.treeSphere!);
       trees = new THREE.Mesh(treeGeometry, this.treeMaterial);
       trees.position.copy(terrain.position);
       trees.matrixAutoUpdate = false;
@@ -219,8 +229,7 @@ export class ChunkManager {
       this.group.add(trees);
     }
 
-    const halos:number[]=[];
-    const shapes = sceneryGeometry(cx, cz, halos);
+    const shapes = built.scenery ? unpack(built.scenery) : null;
     const scenery = shapes ? new THREE.Mesh(shapes, shapes.hasAttribute('lamp') ? litBuildings : this.treeMaterial) : null;
     if (scenery) {
       if(halos.length)scenery.add(lanternHalos(halos));
@@ -266,7 +275,7 @@ export class ChunkManager {
       this.balloons.set(balloons,site.seed);
       this.group.add(balloons);
     }
-    const water = waterfallGeometry(cx, cz);
+    const water = built.falls ? unpack(built.falls) : null;
     const falls = water ? new THREE.Mesh(water, this.waterMaterial) : null;
     if (falls) {
       falls.position.copy(terrain.position);

@@ -2,6 +2,7 @@ import * as T from 'three';
 import { loft, surface, sweep, type Point } from '../game/dragonSurfaces';
 import { Parts } from '../game/parts';
 import type { Wonder } from './wonders';
+import { finish, type Steps } from './steps';
 
 const colors=[
   [0x752332,0xe84b22,0xffb339,0xfff5c9],
@@ -44,6 +45,11 @@ function sail(palette:number[],aft:boolean){
 }
 
 export function sunwing(variant:number){
+  return finish(sunwingSteps(variant));
+}
+
+/** sunwing(), pausing between pieces. */
+export function* sunwingSteps(variant:number):Steps<T.Group>{
   const palette=colors[variant];
   const [edge,skin,fire,pearl]=palette;
   const root=new T.Group(),p=new Parts();
@@ -52,6 +58,7 @@ export function sunwing(variant:number){
     [-12,1,4,3.7],[-6,0,6.1,5],[3,0,5,4],[14,1,2.8,2.5],[21,1,1.7,1.6],
   ],skin,pearl));
   for(const s of [-1,1]){
+    yield;
     p.pieces.push(sweep([[s*2,5,-27],[s*3,7,-21],[s*5,10,-13],[s*7,9,-7]],1.6,.06,edge,fire));
     p.pieces.push(sweep([[s*2,3,-30],[s*4,2,-24],[s*3,2,-18],[s*5,1,-9]],.6,.17,edge,fire));
     p.add(fire,[s*4,4.7,-26],[.84,1.38,1.72]);
@@ -62,8 +69,9 @@ export function sunwing(variant:number){
     }
     p.pieces.push(sweep([[s*3,-1,4],[s*4,-4,9],[s*4,-3,16],[s*5,-3,21]],1.35,.21,skin,edge));
   }
-  root.add(p.mesh(material));
+  root.add(yield* p.meshSteps(material));
   for(const aft of [false,true]){
+    yield;
     const wing=sail(palette,aft);
     for(const side of [-1,1]){
       const m=wing.clone();
@@ -72,6 +80,7 @@ export function sunwing(variant:number){
       root.add(m);
     }
   }
+  yield;
   const tail=new Parts();
   tail.pieces.push(sweep([[0,0,-2],[0,0,10],[0,-2,28],[0,2,44]],1.97,.13,skin,edge));
   for(const s of [-1,1]){
@@ -79,6 +88,7 @@ export function sunwing(variant:number){
     tail.pieces.push(sweep(ribbon,1.18,.08,fire,pearl,0,.33));
     tail.pieces.push(sweep([[0,0,34],[s*3,2,41],[s*2,3,48]],2,.08,fire,edge,0,.35));
   }
+  yield;
   const rudder=tail.mesh(material);
   rudder.position.set(0,1,20);
   root.add(rudder);

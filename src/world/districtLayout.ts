@@ -4,6 +4,7 @@ import { brook, cottages, mill } from './highCountry';
 import { fjordAxis, riverBend, riverBridges, type District } from './districts';
 import { groundAt, heightAt } from './terrain';
 import { hash01 } from './noise';
+import { finish, type Steps } from './steps';
 
 export const rand=(i:number,k=0)=>hash01(i,k,9123);
 // Both the rendered pillar and its steering volume need the same profile.
@@ -26,6 +27,11 @@ export function crossings(zone:District){
 }
 const layouts=new WeakMap<District,Plant[]>();
 export function layout(zone:District) {
+  return finish(layoutSteps(zone));
+}
+
+/** layout(), pausing as it samples the ground. */
+export function* layoutSteps(zone:District):Steps<Plant[]> {
   const saved=layouts.get(zone);
   if(saved) return saved;
   const list:Plant[]=[];
@@ -38,6 +44,7 @@ export function layout(zone:District) {
     const forest=k==='moonwood';
     const count=forest?2200:k==='vlei'?405:k==='sonora'?860:k==='mars'?1350:3100;
     for(let i=0;i<count;i++){
+      if(!(i&31))yield;
       const x=roll(i,33)*1820-910,z=roll(i,41)*1820-910;
       if(x*x+z*z>903**2)continue;
       const y=heightAt(zone.x+x,zone.z+z);
@@ -69,6 +76,7 @@ export function layout(zone:District) {
     for(const p of cottages)add('lodge',p.x,p.z,1,p.yaw,43,46,p.variant);
     add('tower',mill.x,mill.z,1,0,85,32,6);
     for(let i=0;i<550;i++){
+      if(!(i&31))yield;
       const x=roll(i,31)*1540-770,z=roll(i,87)*1620-810;
       if(Math.abs(x-brook(z))<102 || Math.hypot(x,z)>890)continue;
       if(Math.hypot(x-mill.x,z-mill.z)<84 || cottages.some(p=>Math.hypot(x-p.x,z-p.z)<73))continue;
@@ -80,6 +88,7 @@ export function layout(zone:District) {
     const lake=zone.kind==='glacial';
     if(!lake)add('hall',-239,-62,1,0,66,69,1);
     for(let i=0;i<(lake?9600:2300);i++){
+      if(!(i&31))yield;
       const x=roll(i,3)*1690-845,z=roll(i,4)*1750-875;
       if(Math.abs(x)<72 || Math.hypot(x,z)>920)continue;
       const h=heightAt(zone.x+x,zone.z+z);
@@ -98,6 +107,7 @@ export function layout(zone:District) {
       add('rock',x,z,1,0,h,r,0,0);
     for(let i=-3;i<=3;i++)add('lodge',298,i*54,1,0,68,46,0,0);
     for(let i=0;i<1550;i++){
+      if(!(i&31))yield;
       const x=roll(i,2)*1540-770,z=roll(i,3)*1540-770;
       if(Math.abs(x)<122 || (x>0 && x<367 && Math.abs(z)<212))continue;
       const h=heightAt(zone.x+x,zone.z+z);
@@ -110,6 +120,7 @@ export function layout(zone:District) {
   }else if(zone.kind==='aurora'||zone.kind==='falls'||zone.kind==='paddies'||zone.kind==='geysers'||zone.kind==='reef'){
     const count=zone.kind==='aurora'?1900:zone.kind==='reef'?2500:1000;
     for(let i=0;i<count;i++){
+      if(!(i&31))yield;
       const x=roll(i,27)*1780-890,z=roll(i,28)*1780-890,r=Math.hypot(x,z);
       if(r>895)continue;
       const h=heightAt(zone.x+x,zone.z+z);
@@ -133,6 +144,7 @@ export function layout(zone:District) {
     }
   }else if(zone.kind==='baobabs'){
     for(let i=0;i<280;i++){
+      if(!(i&31))yield;
       const z=i<28?Math.floor(i/2)*112-730:roll(i,80)*1600-800;
       const side=i%2?1:-1;
       const x=side*(i<28?105+roll(i,81)*23:232+roll(i,81)*540)+30*Math.sin(z/143+zone.phase);
@@ -148,12 +160,14 @@ export function layout(zone:District) {
       add('rock',x,z,s,i,174,45,(i+16+k)%5,0);
     }
     for(let i=0;i<26;i++){
+      if(!(i&31))yield;
       const x=(i%2?1:-1)*(63+roll(i,76)*55),z=roll(i,69)*1500-750;
       if(list.some(p=>Math.hypot(x-p.x,z-p.z)<p.radius+24))continue;
       add('rock',x,z,.22+roll(i,32)*.21,i,54,48,5,0);
     }
   }else if(zone.kind==='dunes'||zone.kind==='windows'||zone.kind==='flamingos'){
     for(let i=0;i<370;i++){
+      if(!(i&31))yield;
       const x=roll(i,18)*1640-820,z=roll(i,19)*1640-820;
       if(Math.hypot(x,z)>850||Math.abs(x)<102)continue;
       const y=groundAt(zone.x+x,zone.z+z);
@@ -166,6 +180,7 @@ export function layout(zone:District) {
   }else if(zone.kind==='redwoods'||zone.kind==='pillars'||zone.kind==='socotra'){
     const forest=zone.kind==='redwoods',peaks=zone.kind==='pillars';
     for(let i=0;i<(forest?1350:peaks?290:540);i++){
+      if(!(i&31))yield;
       const x=roll(i,17)*1720-860,z=roll(i,18)*1720-860;
       if(Math.hypot(x,z)>875 || Math.abs(x)<(peaks?131:forest?64:77))continue;
       if(!peaks && Math.abs(z+45*Math.sin(x/134))<47)continue;
@@ -194,6 +209,7 @@ export function layout(zone:District) {
     // Preserve a broad north-south passage, a cross trail through the
     // central glade and two bends where the trail splits around the trees.
     for(let i=0;i<2100;i++){
+      if(!(i&31))yield;
       const x=roll(i,51)*1800-900,z=roll(i,52)*1800-900;
       const r=Math.hypot(x,z);
       if(r>920 || r<168 || Math.abs(x)<79 || Math.abs(z)<74)continue;
@@ -215,11 +231,13 @@ export function layout(zone:District) {
       }
     }
     for(let i=0;i<3;i++){
+      if(!(i&31))yield;
       for(const side of [-1,1]){
         add('elder',side*106,-340-190*i+side*12,1,-side*Math.PI/2,184,51,i);
       }
     }
     for(let i=0;i<850;i++){
+      if(!(i&31))yield;
       const x=roll(i,31)*1480-740,z=roll(i,32)*1520-855;
       if(Math.abs(x)<74 || Math.hypot(x,z)>904 || (z>-255 && Math.abs(x-fjordAxis(zone,z))<208))continue;
       const y=groundAt(zone.x+x,zone.z+z);
@@ -245,6 +263,7 @@ export function layout(zone:District) {
           add('courtyard',bank+side*252,z,.84+.18*roll(row,side+38),yaw,33,49,1);
       }
       for(let i=0;i<100;i++){
+        if(!(i&31))yield;
         const z=roll(i,side+21)*1320-660;
         const distance=i<28?86:315+roll(i,side+50)*312;
         if(distance<100 && bridges.some(b=>Math.abs(z-b.z)<34)) continue;
@@ -255,6 +274,7 @@ export function layout(zone:District) {
     }
   } else if(zone.kind==='marsh'){
     for(let i=0;i<Math.round(234*zone.width);i++){
+      if(!(i&31))yield;
       const x=roll(i,43)*1460-730,z=roll(i,28)*1460-730;
       const h=groundAt(zone.x+x,zone.z+z);
       if(h>0 && Math.abs(x)>84) add('cypress',x,z,.6+roll(i)*.95,i,76,35);
@@ -265,6 +285,7 @@ export function layout(zone:District) {
     for(const {z,half} of spans)for(const side of [-1,1])add('tower',side*half,z,1,0,280,45,0,67);
     const towerInterval=zone.seed?5+Math.floor(roll(0,88)*6):7;
     for(let i=0;i<96;i++){
+      if(!(i&31))yield;
       const x=(220+roll(i,81)*490)*(i%2?1:-1),z=roll(i,29)*1410-705;
       if(zone.seed ? spans.some(b=>Math.abs(z-b.z)<110) : Math.abs(Math.abs(z)-350)<95)continue;
       // Low orchard trees along the banks frame the two gatehouses.
@@ -273,6 +294,7 @@ export function layout(zone:District) {
     }
   } else if(zone.kind==='chimneys'){
     for(let i=0;i<Math.round(94*zone.width);i++){
+      if(!(i&31))yield;
       const z=roll(i,28)*1450-725;
       const x=(i%2?1:-1)*(110+roll(i,42)*520)+48*Math.sin(z/(142*zone.stretch)+zone.phase);
       if(Math.abs(x)<100) continue;

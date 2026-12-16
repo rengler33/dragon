@@ -1,20 +1,19 @@
+import { examples } from './generatedSites';
 import { expect, it } from 'vitest';
 import { arrive, destinations } from '../src/game/destinations';
 import { stepFlight } from '../src/game/flight';
 import { layout } from '../src/world/districtLayout';
-import { districts, nearestDistrict, riverBridges } from '../src/world/districts';
+import { districts, riverBridges } from '../src/world/districts';
 import { skirtIslands } from '../src/world/islands';
 import { landmarkAt } from '../src/world/landmarks';
 import { flightFloor, heightAt } from '../src/world/terrain';
 
 it('reserves pagodas for river towns and anchors the bridges on dry banks',()=>{
-  const river=districts.find(d=>d.kind==='river')!;
   for(const d of districts){
     expect(layout(d).some(p=>p.kind==='pagoda')).toBe(d.kind==='river');
   }
   for(const [x,z] of [[-1162,-1673],[1398,1911]]) expect(landmarkAt(x,z)).toBeNull();
-  for(let i=-6;i<=6;i++){
-    const town=nearestDistrict(river,16000*i,-4000);
+  for(const town of examples('river',13)){
     const lots=layout(town);
     expect(lots.filter(p=>p.kind==='pagoda')).toHaveLength(3);
     expect(lots.filter(p=>p.kind==='courtyard').length).toBeGreaterThan(10);

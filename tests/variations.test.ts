@@ -1,6 +1,7 @@
+import { examples } from './generatedSites';
 import { expect, it } from 'vitest';
 import { Fog, Group } from 'three';
-import { districtAt, districts, nearestDistrict } from '../src/world/districts';
+import { districtAt, districts } from '../src/world/districts';
 import { layout, crossings } from '../src/world/districtLayout';
 import { Sanctuaries } from '../src/world/sanctuaries';
 import { GlassGarden } from '../src/world/glassGarden';
@@ -14,10 +15,11 @@ function placements(group:Group) {
 
 it.each(districts)('regenerates the same $kind after travelling through other cells',base=>{
   const sites=new Sanctuaries();
+  const samples=examples(base.kind,2);
   function visit(offset:number){
-    const x=base.x+16000*offset,z=base.z-16000*offset;
+    const {x,z}=samples[offset];
     const zone=districtAt(x,z)!.zone;
-    expect(zone).toEqual(nearestDistrict(base,x,z));
+    expect(zone).toEqual(samples[offset]);
     expect([zone.x,zone.z]).toEqual([x,z]);
     sites.update(x,z,23);
     expect(sites.group.children).toHaveLength(1);
@@ -27,23 +29,23 @@ it.each(districts)('regenerates the same $kind after travelling through other ce
       objects:layout(zone)
     };
   }
-  const first=visit(-2),other=visit(3);
+  const first=visit(0),other=visit(1);
   expect(first.terrain).not.toEqual(other.terrain);
   expect(first.scenery).not.toEqual(other.scenery);
-  for(let i=10;i<55;i++) districtAt(base.x+16000*i,base.z);
-  expect(visit(-2)).toEqual(first);
+  for(let i=10;i<155;i++) districtAt(base.x+16000*i,base.z);
+  expect(visit(0)).toEqual(first);
 });
 
 it('anchors distant bridges and marsh plants to their own sites',()=>{
   const counts=new Set<number>();
-  for(let i=-12;i<=12;i++){
-    const zone=districtAt(4000+16000*i,-4000)!.zone;
+  for(const zone of examples('spire',25)){
     const bridges=crossings(zone);
     counts.add(bridges.length);
     for(const span of bridges) for(const side of [-1,1]){
       expect(layout(zone).some(p=>p.kind==='tower' && p.z===span.z && p.x===side*span.half)).toBe(true);
     }
-    const marsh=districtAt(-4000+16000*i,-4000)!.zone;
+  }
+  for(const marsh of examples('marsh',25)){
     for(const p of layout(marsh)){
       const h=groundAt(marsh.x+p.x,marsh.z+p.z);
       expect(h).toBe(p.y);
@@ -55,25 +57,25 @@ it('anchors distant bridges and marsh plants to their own sites',()=>{
 
 it('rearranges glass sculptures and restores them when returning',()=>{
   const garden=new GlassGarden(new Fog(0,200,1664));
-  const visit=(x:number)=>{
-    garden.update(x,5200,45);
+  const visit=({x,z}:{x:number;z:number})=>{
+    garden.update(x,z,45);
     return placements(garden.group);
   };
-  const first=visit(16000);
-  expect(visit(-16000)).not.toEqual(first);
-  expect(visit(16000)).toEqual(first);
+  const [a,b]=examples('glass',2);
+  const first=visit(a);
+  expect(visit(b)).not.toEqual(first);
+  expect(visit(a)).toEqual(first);
 });
 
 it('aligns each eruption with its own lava crater',()=>{
   const eruption=new Eruption();
   const heights=new Set<number>();
-  for(let i=-4;i<=4;i++){
-    const x=-5300+16000*i;
-    eruption.update(x,0,23);
-    const h=heightAt(x,0);
+  for(const {x,z} of examples('volcano',9)){
+    eruption.update(x,z,23);
+    const h=heightAt(x,z);
     expect(eruption.group.position.y).toBeCloseTo(h);
-    expect(lavaAt(x,0)).toBe(1);
-    expect(heightAt(x,180*eruption.group.scale.x)).toBeGreaterThan(h);
+    expect(lavaAt(x,z)).toBe(1);
+    expect(heightAt(x,z+180*eruption.group.scale.x)).toBeGreaterThan(h);
     heights.add(h);
   }
   expect(heights.size).toBe(9);

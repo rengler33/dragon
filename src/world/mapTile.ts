@@ -1,11 +1,9 @@
-import { railDistance, railOrigin, stations } from './railway';
-import { districtAt, nearestProvince, districts, type District } from './districts';
+import { railDistance, stations } from './railway';
+import { nearbySites, type District } from './districts';
 import { terrainColor, type RGB } from './chunkData';
 import { CANOPY, speciesAt, type Species } from './flora';
 import { hash01 } from './noise';
-import { gardenCenter } from './regions';
 import { canopyAt, castleAt, heightAt, isCapital, land, REGION, villageAt } from './terrain';
-import { volcanoCenter } from './volcanic';
 import { wonders } from './wonders';
 
 /**
@@ -33,24 +31,30 @@ const DEEP: RGB = [0.012, 0.13, 0.36];
 const toSrgb = (c: number) => 255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055);
 
 export function buildMapTile(tx: number, tz: number): MapTile {
-  const x0 = tx * MAP_TILE, z0 = tz * MAP_TILE;
+  const pixels = renderTerrain(tx, tz, MAP_PIXELS, STEP);
+  return { tx, tz, pixels, features: mapFeatures(tx, tz) };
+}
+
+/** North-up RGBA tile at a chosen ground resolution, without landmark icons. */
+export function renderTerrain(tx: number, tz: number, size: number, step: number) {
+  const x0 = tx * size * step, z0 = tz * size * step;
   // Heights at pixel centres with a one-pixel border for slopes.
-  const W = MAP_PIXELS + 2;
+  const W = size + 2;
   const heights = new Float64Array(W * W);
   const shapes = Array.from({ length: W * W }, () => ({ ...land }));
   for (let j = 0; j < W; j++) {
     for (let i = 0; i < W; i++) {
-      heights[j * W + i] = heightAt(x0 + (i - 0.5) * STEP, z0 + (j - 0.5) * STEP);
+      heights[j * W + i] = heightAt(x0 + (i - 0.5) * step, z0 + (j - 0.5) * step);
       Object.assign(shapes[j * W + i], land);
     }
   }
 
-  const pixels = new Uint8ClampedArray(MAP_PIXELS * MAP_PIXELS * 4);
-  for (let j = 0; j < MAP_PIXELS; j++) {
-    for (let i = 0; i < MAP_PIXELS; i++) {
+  const pixels = new Uint8ClampedArray(size * size * 4);
+  for (let j = 0; j < size; j++) {
+    for (let i = 0; i < size; i++) {
       const k = (j + 1) * W + i + 1, h = heights[k];
-      const wx = x0 + (i + 0.5) * STEP, wz = z0 + (j + 0.5) * STEP;
-      let nx = heights[k - 1] - heights[k + 1], ny = 2 * STEP, nz = heights[k - W] - heights[k + W];
+      const wx = x0 + (i + 0.5) * step, wz = z0 + (j + 0.5) * step;
+      let nx = heights[k - 1] - heights[k + 1], ny = 2 * step, nz = heights[k - W] - heights[k + W];
       const len = Math.hypot(nx, ny, nz);
       nx /= len; ny /= len; nz /= len;
       let c: RGB;
@@ -61,7 +65,7 @@ export function buildMapTile(tx: number, tz: number): MapTile {
         c = terrainColor(wx, wz, h, ny, shapes[k]);
         const trees = 0.7 * canopyAt(wx, wz, h) / 24;
         if (trees > 0) {
-          const leaf = CANOPIES[speciesAt(wx, wz, h, hash01(i + tx * MAP_PIXELS, j + tz * MAP_PIXELS, 9), hash01(i + tx * MAP_PIXELS, j + tz * MAP_PIXELS, 10), shapes[k].granite)];
+          const leaf = CANOPIES[speciesAt(wx, wz, h, hash01(i + tx * size, j + tz * size, 9), hash01(i + tx * size, j + tz * size, 10), shapes[k].granite)];
           c = [c[0] + (leaf[0] - c[0]) * trees, c[1] + (leaf[1] - c[1]) * trees, c[2] + (leaf[2] - c[2]) * trees];
         }
         // Flat ground keeps its colour; slopes facing the sun brighten and the rest darken.
@@ -69,14 +73,14 @@ export function buildMapTile(tx: number, tz: number): MapTile {
         c = [c[0] * light, c[1] * light, c[2] * light];
       }
       if(railDistance(wx,wz)<6) c=[0.22,0.14,0.10];
-      const o = (j * MAP_PIXELS + i) * 4;
+      const o = (j * size + i) * 4;
       pixels[o] = toSrgb(Math.min(1, c[0]));
       pixels[o + 1] = toSrgb(Math.min(1, c[1]));
       pixels[o + 2] = toSrgb(Math.min(1, c[2]));
       pixels[o + 3] = 255;
     }
   }
-  return { tx, tz, pixels, features: mapFeatures(tx, tz) };
+  return pixels;
 }
 
 /** Features whose position lies inside the tile, so each appears in exactly one tile. */
@@ -99,16 +103,7 @@ export function mapFeatures(tx: number, tz: number): MapFeature[] {
       for (const w of wonders(i, j)) if (w.kind === 'tree' && !w.scale) add('tree', w);
     }
   }
-  for(const zone of districts){
-    const x=zone.x+16000*Math.round((x0-zone.x)/16000);
-    const z=zone.z+16000*Math.round((z0-zone.z)/16000);
-    if(inside({x,z}) && districtAt(x,z)?.zone.kind===zone.kind)add(zone.kind,{x,z});
-  }
-  const province=nearestProvince(x0,z0);
-  if(province)add(province.kind,province);
-  const origin=railOrigin(x0,z0);
-  for(const stop of stations) add('rail',{x:origin.x+stop.x,z:origin.z+stop.z});
-  add('volcano', volcanoCenter(x0 + MAP_TILE / 2, z0 + MAP_TILE / 2));
-  add('glass', gardenCenter(x0 + MAP_TILE / 2, z0 + MAP_TILE / 2));
+  for(const site of nearbySites(x0,z0))add(site.kind,{x:site.x,z:site.z});
+  for(const stop of stations)add('rail',{x:stop.x,z:stop.z});
   return found;
 }

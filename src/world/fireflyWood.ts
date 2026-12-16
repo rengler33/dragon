@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { Batch } from './batch';
-import { layout } from './districtLayout';
+import { layoutSteps } from './districtLayout';
+import { finish } from './steps';
 import type { District } from './districts';
 import { hash01 } from './noise';
 import { groundAt } from './terrain';
@@ -78,7 +79,12 @@ function undergrowth(){
 }
 
 export function fireflyWood(group:T.Group,zone:District){
-  const trees=layout(zone);
+  return finish(fireflyWoodSteps(group,zone));
+}
+
+/** fireflyWood(), pausing between pieces. */
+export function* fireflyWoodSteps(group:T.Group,zone:District){
+  const trees=yield* layoutSteps(zone);
   const meshes:T.InstancedMesh[]=[];
   const obj=new T.Object3D();
   function scatter(g:T.BufferGeometry,sites:{x:number;y:number;z:number;scale:number;yaw:number}[]){
@@ -103,19 +109,29 @@ export function fireflyWood(group:T.Group,zone:District){
       group.add(mesh);
     }
   }
-  for(let v=0;v<5;v++)scatter(oak(v),trees.filter(p=>p.variant===v));
+  for(let v=0;v<5;v++){
+    const tree=oak(v);
+    yield;
+    scatter(tree,trees.filter(p=>p.variant===v));
+    yield;
+  }
   const rand=(i:number,k:number)=>hash01(i,k,zone.seed+493);
   const plants=[];
   for(let i=0;i<1400;i++){
+    if(!(i&31))yield;
     const z=rand(i,2)*1700-850;
     const x=i%3?rand(i,1)*1500-750:((i%2?1:-1)*(30+rand(i,1)*53)-21*Math.sin(z/93));
     if(Math.hypot(x,z)>902)continue;
     plants.push({x,y:groundAt(zone.x+x,zone.z+z)-1,z,yaw:i,scale:.45+.97*rand(i,3)});
   }
-  scatter(undergrowth(),plants);
+  const brush=undergrowth();
+  yield;
+  scatter(brush,plants);
+  yield;
 
   const sunlight=forestLight(zone);
   group.add(sunlight);
+  yield;
 
   const points=new T.BufferGeometry(),positions=[];
   for(let i=0;i<2450;i++){

@@ -1,7 +1,8 @@
 import { lakeAxis, lip, waterLevel } from './expeditions';
-import { layout } from './districtLayout';
+import { layoutSteps } from './districtLayout';
+import { finish } from './steps';
 import * as T from 'three';
-import { surface } from '../game/dragonSurfaces';
+import { surface, surfaceSteps } from '../game/dragonSurfaces';
 import { Batch } from './batch';
 import { branch,radial,rock } from './reserveShapes';
 import { basins,fallsLip,riceCrop,riceLevel } from './naturalSites';
@@ -76,6 +77,11 @@ export const wildModels={
 // Shared clock for the sheets of water, spray and northern lights. The
 // sanctuary owns the materials and releases them when the site is replaced.
 export function wildEffects(group:T.Group,zone:District,mat:T.Material){
+  return finish(wildEffectsSteps(group,zone,mat));
+}
+
+/** wildEffects(), pausing between pieces. */
+export function* wildEffectsSteps(group:T.Group,zone:District,mat:T.Material){
   const clock={value:0};
   const materials:T.Material[]=[];
   function shader(fragment:string,transparent=true,flow=false){
@@ -111,9 +117,11 @@ export function wildEffects(group:T.Group,zone:District,mat:T.Material){
     // Clumps of ripening rice run along each bench. Leave the flooded plots
     // clear and keep stalks away from the hut steps and retaining walls.
     const grass=new Batch();
-    const lots=layout(zone).filter(p=>p.kind==='lodge');
+    const lots=(yield* layoutSteps(zone)).filter(p=>p.kind==='lodge');
     const blade=new T.ConeGeometry(1,1,3,1,true);
-    for(let x=-586;x<590;x+=8)for(let z=-586;z<590;z+=8){
+    for(let x=-586;x<590;x+=8){
+     if(!((x+586)&63))yield;
+     for(let z=-586;z<590;z+=8){
       if(Math.abs(x)<128 || x*x+z*z>590**2)continue;
       const q=riceLevel(x,z,zone.phase),f=q%1;
       if(f<.14||f>.61)continue;
@@ -123,8 +131,9 @@ export function wildEffects(group:T.Group,zone:District,mat:T.Material){
       for(let k=-1;k<=1;k++){
         grass.add(blade,crop<.53?0xfacd43:0xa4c633,x+k*1.2,y+.65,z,1.05,3.4,1,k,.3);
       }
+     }
     }
-    const geometry=grass.build();
+    const geometry=yield* grass.steps();
     if(geometry)group.add(new T.Mesh(geometry,mat));
   }
   if(zone.kind==='mars'){
@@ -135,6 +144,7 @@ export function wildEffects(group:T.Group,zone:District,mat:T.Material){
       gl_FragColor=vec4(1.,.52,.21,strand*.39*sin(3.14159*st.y));
     `);
     for(const [x,z] of [[-303,184],[440,-229],[-548,-397]]){
+      yield;
       const spiral=surface(32,42,(u,v)=>{
         const a=u*6.283,r=6+31*v*v+3*Math.sin(v*13);
         return [x+45*v*v+13*Math.sin(v*8)+r*Math.sin(a),74+248*v,z+r*Math.cos(a)];
@@ -155,6 +165,7 @@ export function wildEffects(group:T.Group,zone:District,mat:T.Material){
     `);
     glow.blending=T.AdditiveBlending;
     for(let k=0;k<4;k++){
+      yield;
       const sheet=surface(144,1,(u,v)=>[
         (u-.5)*2300,63+v*(510+110*Math.cos(u*14+k)),
         -915+k*535+102*Math.sin(u*19+zone.phase+k)+43*Math.sin(37*u+k),
@@ -166,7 +177,7 @@ export function wildEffects(group:T.Group,zone:District,mat:T.Material){
     const kind=zone.kind, lakes=kind==='karstlakes',big=kind==='torrent';
     // The submerged parts of the sheet are hidden by the terrain. Sample
     // densely at each lip so a sheer fall stays attached to its river.
-    const stream=surface(lakes?114:384,lakes?410:122,(u,v,c)=>{
+    const stream=yield* surfaceSteps(lakes?114:384,lakes?410:122,(u,v,c)=>{
       const x=(u-.5)*(lakes?732:big?1590:1090);
       const edge=big?lip(x,zone.phase):fallsLip(x,zone.phase);
       const z=lakes?-835+1398*v:v<.5?-836+(edge+816)*v*2
@@ -196,6 +207,7 @@ export function wildEffects(group:T.Group,zone:District,mat:T.Material){
       source.add(rock,i%2?0x506458:0x515763,x,waterLevel(kind,x,z,zone.phase)-2,z,15,10+i%5*3,17,a);
     }
     group.add(new T.Mesh(source.build()!,mat));
+    yield;
     const pool=surface(48,16,(u,v)=>{
       const x=springX+49*v*Math.cos(u*Math.PI*2),z=-742+46*v*Math.sin(u*Math.PI*2);
       return [x,waterLevel(kind,x,z,zone.phase)+1.25,z];
@@ -205,6 +217,7 @@ export function wildEffects(group:T.Group,zone:District,mat:T.Material){
       gl_FragColor=vec4(.62,1.,.98,(1.-st.y)*(.42+.52*ripple));
     `)));
     group.add(new T.Mesh(stream,current));
+    yield;
   }
   if(zone.kind==='falls'){
     const bow=surface(112,12,(u,v)=>{
@@ -218,6 +231,7 @@ export function wildEffects(group:T.Group,zone:District,mat:T.Material){
   }
   if(zone.kind==='falls'||zone.kind==='torrent'||zone.kind==='geysers'){
     const big=zone.kind==='torrent',falls=big||zone.kind==='falls',data:number[]=[];
+    yield;
     for(let i=0;i<(big?4500:falls?2400:3400);i++){
       const x=(hash01(i,21,zone.seed)-.5)*(big?1440:1060);
       const vent=basins[1+i%(basins.length-1)];

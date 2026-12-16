@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { Parts } from '../game/parts';
+import { finish } from './steps';
 import { surface, type Point } from '../game/dragonSurfaces';
 import { palm } from './bay';
 import { Batch } from './batch';
@@ -17,7 +18,7 @@ const ring=new T.TorusGeometry(1,.055,6,32);
 
 // The openings face local +Z. Spiral bands and vertical ribs wrap around
 // the oval shells, leaving a gap for a shaded doorway and landing.
-function basketHouse(variant:number){
+function* basketHouse(variant:number){
   const p=new Parts();
   const shade=[0xffdb86,0xffbb59,0xffe6ac][variant];
   p.add(teak,[0,12,3],[46,3,45],undefined,disc);
@@ -27,6 +28,7 @@ function basketHouse(variant:number){
     p.rod(teak,radial(a,46,-32),radial(a,40,17),2.4,1.35);
     p.rod(reed,radial(a,40,13),radial(a,40,16),1.63);
   }
+  yield;
   const wall=(a:number,t:number,r=1):Point=>{
     const w=(31+6*Math.sin(Math.PI*t)-7*t)*r;
     return [w*Math.sin(a),14+32*t,w*.84*Math.cos(a)-5];
@@ -36,12 +38,15 @@ function basketHouse(variant:number){
     c.setHex(Math.round(t*22)%2?0x94532c:0xab6b38);
     return wall(gap+u*(tau-2*gap),t);
   }));
+  yield;
   p.add(0x392026,[0,19,0],[29,2,17],undefined,disc);
   for(let j=0;j<22;j++){
+    if(!(j&7))yield;
     const a=.36+j*(tau-.72)/21;
     for(let k=0;k<6;k++)p.rod(j%3?teak:reed,wall(a,k/6),wall(a,(k+1)/6),.76);
   }
   for(const s of [-1,1]){
+    yield;
     for(let i=0;i<12;i++){
       const t=i/12;
       p.rod(reed,wall(s*.34*Math.cos(t*1.57),.68*Math.sin(t*1.57),1.04),
@@ -65,6 +70,7 @@ function basketHouse(variant:number){
   p.rod(teak,[0,14,-7],[0,72,-7],1.5,.56);
   p.rod(teak,[0,14,-19],[0,61,-60],1.6,.6);
   for(let k=0;k<corners.length;k++){
+    if(!(k&1))yield;
     const a=corners[k],b=corners[(k+1)%corners.length];
     p.pieces.push(surface(16,18,(u,v,c)=>{
       const sag=Math.sin(Math.PI*u);
@@ -78,7 +84,7 @@ function basketHouse(variant:number){
     p.rod(rope,a,[a[0],a[1]-7,a[2]],.32);
     p.add(0xff8d35,[a[0],a[1]-9,a[2]],[1.5,2.9,1.5],undefined,rock);
   }
-  return p.mesh(mat);
+  return yield* p.meshSteps(mat);
 }
 
 function canoe(){
@@ -102,12 +108,18 @@ function canoe(){
 }
 
 export function waterVillage(group:T.Group,zone:District){
+  return finish(waterVillageSteps(group,zone));
+}
+
+/** waterVillage(), pausing between pieces. */
+export function* waterVillageSteps(group:T.Group,zone:District){
   const {roots,trees,homes}=lagoonPlan(zone);
   const b=new Batch();
   const bark=new Parts();
   // Each pair of landings is joined by a sagging rope-and-reed walkway.
   for(let i=1;i<homes.length;i++){
     const start=homes[i-1],end=homes[i];
+    yield;
     if(start.x*end.x<0)continue;
     const length=Math.hypot(end.x-start.x,end.z-start.z);
     const yaw=Math.atan2(end.x-start.x,end.z-start.z);
@@ -127,6 +139,7 @@ export function waterVillage(group:T.Group,zone:District){
     }
   }
   for(const {path,size} of roots){
+    yield;
     // Follow the centreline with a ridged, twisting bark surface.
     const curve=new T.CatmullRomCurve3(path.map(p=>new T.Vector3(...p)));
     const frames=curve.computeFrenetFrames(36,false);
@@ -152,6 +165,7 @@ export function waterVillage(group:T.Group,zone:District){
     }
   }
   for(const [x,,z] of trees){
+    yield;
     bark.rod(0x564431,[x,-24,z],[x,155,z],57,34);
     for(let k=0;k<8;k++){
       const [u,,v]=radial(k*.785,83,0);
@@ -164,14 +178,20 @@ export function waterVillage(group:T.Group,zone:District){
     }
   }
   for(let i=0;i<1400;i++){
+    if(!(i&31))yield;
     const x=hash01(i,3,zone.seed)*1540-770,z=hash01(i,4,zone.seed)*1560-780;
     if(Math.abs(x)<280||Math.hypot(x,z)>910)continue;
     const h=heightAt(zone.x+x,zone.z+z);
     if(h>14)b.add(rock,i%2?0x175032:0x387438,x,h+12,z,32,30,29,i);
     else if(h>2)palm(b,x,h,z,1+hash01(i,8,zone.seed)*1.4,i);
   }
-  group.add(bark.mesh(mat),new T.Mesh(b.build()!,mat));
-  const huts=[0,1,2].map(basketHouse);
+  const trunks=yield* bark.meshSteps(mat);
+  group.add(trunks,new T.Mesh((yield* b.steps())!,mat));
+  const huts:T.Mesh[]=[];
+  for(const variant of [0,1,2]){
+    huts.push(yield* basketHouse(variant));
+    yield;
+  }
   homes.forEach((h,i)=>{
     const house=huts[i%3].clone();
     house.position.set(h.x,0,h.z);
@@ -180,6 +200,7 @@ export function waterVillage(group:T.Group,zone:District){
     group.add(house);
   });
   const vessel=canoe();
+  yield;
   const boats=Array.from({length:7},()=>{
     const boat=vessel.clone();
     group.add(boat);

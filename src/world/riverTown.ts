@@ -1,7 +1,8 @@
 import { litBuildings } from './nightLights';
 import * as THREE from 'three';
 import { Batch } from './batch';
-import { layout } from './districtLayout';
+import { layoutSteps } from './districtLayout';
+import { finish } from './steps';
 import { riverBend, riverBridges, type District } from './districts';
 
 const cube=new THREE.BoxGeometry(),mast=new THREE.CylinderGeometry(1,1,1,12);
@@ -224,33 +225,39 @@ function skiff(b:Batch){
 }
 
 export function riverTown(group:THREE.Group,zone:District){
-  function model(draw:(b:Batch)=>void){
+  return finish(riverTownSteps(group,zone));
+}
+
+/** riverTown(), pausing between pieces. */
+export function* riverTownSteps(group:THREE.Group,zone:District){
+  function* model(draw:(b:Batch)=>void){
     const b=new Batch(lamps);
     draw(b);
-    return b.build()!;
+    yield;
+    return (yield* b.steps())!;
   }
-  group.add(new THREE.Mesh(model(b=>waterfront(b,zone)),litBuildings));
-  const hull=model(skiff);
+  group.add(new THREE.Mesh(yield* model(b=>waterfront(b,zone)),litBuildings));
+  const hull=yield* model(skiff);
   const gap=riverBridges(zone)[2].z;
   const boats=landings.map(dock=>{
     const mesh=new THREE.Mesh(hull,litBuildings);
     group.add(mesh);
     return {mesh,dock,span:Math.min(84,Math.abs(Math.abs(dock)-gap)-38)};
   });
-  const bridge=model(moonBridge);
+  const bridge=yield* model(moonBridge);
   for(const {x,z} of riverBridges(zone)){
     const mesh=new THREE.Mesh(bridge,litBuildings);
     mesh.position.set(x,0,z);
     group.add(mesh);
   }
   // Share the dense roof and foliage geometry across all lots of each type.
-  const lots=layout(zone);
+  const lots=yield* layoutSteps(zone);
   const matrix=new THREE.Object3D();
   for(const kind of ['courtyard','pagoda','blossom'] as const){
     const items=lots.filter(p=>p.kind===kind);
     for(const variant of new Set(items.map(p=>p.variant))){
       const copies=items.filter(p=>p.variant===variant);
-      const geometry=model(b=>{
+      const geometry=yield* model(b=>{
         if(kind==='pagoda') pagoda(b,0,0,0);
         else if(kind==='courtyard') courtyard(b,variant===1);
         else gardenTree(b,variant);
@@ -264,6 +271,7 @@ export function riverTown(group:THREE.Group,zone:District){
         batch.setMatrixAt(i,matrix.matrix);
       });
       group.add(batch);
+      yield;
     }
   }
   // Each skiff loops between two bridges, slowing as it comes alongside its pier.

@@ -1,6 +1,7 @@
+import { examples } from './generatedSites';
 import { expect, it } from 'vitest';
 import { houses, rows, villageFloor } from '../src/world/terraces';
-import { districtAt } from '../src/world/districts';
+import { coast } from '../src/world/coasts';
 import { flightFloor } from '../src/world/terrain';
 
 it('builds dense streets with one bell tower and clearance above the roofs',()=>{
@@ -26,7 +27,7 @@ it('builds dense streets with one bell tower and clearance above the roofs',()=>
 });
 
 it('protects the harbour from low approaches over water',()=>{
-  const zone=districtAt(-52000,8000)!.zone;
+  const [zone]=examples('bay',1,d=>coast(d)==='terrace');
   for(const p of houses(zone.seed)){
     expect(flightFloor(zone.x+p.x,zone.z+p.z)).toBeGreaterThan(p.y+38);
   }

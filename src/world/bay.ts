@@ -1,5 +1,6 @@
 import { lighthouseLight, litBuildings } from './nightLights';
-import { mediterranean } from './mediterranean';
+import { mediterraneanSteps } from './mediterranean';
+import { finish } from './steps';
 import * as T from 'three';
 import { Batch } from './batch';
 import { beaconX, archRoof, archTop, arches, coast, hasArches, stacks } from './coasts';
@@ -110,17 +111,31 @@ function lighthouse(b:Batch,x:number,y:number,z:number){
 }
 
 export function bay(group:T.Group,zone:District){
+  return finish(baySteps(group,zone));
+}
+
+/** bay(), pausing between pieces. */
+export function* baySteps(group:T.Group,zone:District){
   const b=new Batch(),style=coast(zone);
   const h=(x:number,z:number)=>groundAt(zone.x+x,zone.z+z);
   const rand=(i:number,k:number)=>hash01(i,k,zone.seed+213);
   const boats:T.Mesh[]=[];
-  const disposeVillage=style==='terrace'?mediterranean(group,zone.seed):undefined;
+  const disposeVillage=style==='terrace'?yield* mediterraneanSteps(group,zone.seed):undefined;
+  yield;
   if(hasArches(zone)){
-    for(const {x,z} of arches)arch(b,x,z);
+    for(const {x,z} of arches){
+      arch(b,x,z);
+      yield;
+    }
     fishingVillage(b);
-    for(let i=0;i<3;i++)boats.push(new T.Mesh(longtail(i),mat));
+    yield;
+    for(let i=0;i<3;i++){
+      boats.push(new T.Mesh(longtail(i),mat));
+      yield;
+    }
     group.add(...boats);
     for(const s of stacks(zone)){
+      yield;
       for(let i=0;i<56;i++){
         const a=i*2.4,r=s.r*(.76*rand(i,s.x|0)+(i%5===0?.67:0));
         const x=s.x+r*Math.sin(a),z=s.z+r*Math.cos(a),y=h(x,z);
@@ -136,6 +151,7 @@ export function bay(group:T.Group,zone:District){
     }
   }else if(style==='atoll'){
     for(let i=0;i<380;i++){
+      if(!(i&15))yield;
       const a=i*2.4,r=510+200*rand(i,4),x=r*Math.sin(a),z=r*Math.cos(a);
       const y=h(x,z);
       if(y>2)palm(b,x,y,z,.7+rand(i,3),i);
@@ -155,12 +171,14 @@ export function bay(group:T.Group,zone:District){
     const x=beaconX(style);
     const tower=new Batch(new Set([0xffdc79]));
     lighthouse(tower,0,0,0);
+    yield;
     beacon=new T.Mesh(tower.build()!,litBuildings);
     beacon.add(lighthouseLight(0,60,0));
     beacon.position.set(x,h(x,120),120);
     group.add(beacon);
   }
-  const geometry=b.build();
+  yield;
+  const geometry=yield* b.steps();
   if(geometry)group.add(new T.Mesh(geometry,mat));
   return {group,update(t:number){
     boats.forEach((boat,i)=>{

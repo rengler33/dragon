@@ -1,12 +1,11 @@
 import { railDistance } from './railway';
-import { districtAt } from './districts';
+import { districtAt, specialCenter } from './districts';
 import { climateAt } from './climate';
-import { hash01, smoothstep } from './noise';
+import { hash01, simplex2, smoothstep } from './noise';
 import { craterDistance } from './volcanic';
 
-// Offset from the volcanic grid so the two special regions never overlap.
 export function gardenCenter(x:number,z:number) {
-  return {x:16000*Math.round(x/16000),z:5200+16000*Math.round((z-5200)/16000)};
+  return specialCenter('glass',x,z);
 }
 
 export function gardenDistance(x:number,z:number) {
@@ -24,7 +23,8 @@ export function gardenHeight(x:number,z:number,base:number) {
   const c=gardenCenter(x,z);
   const r=Math.hypot(x-c.x,z-c.z);
   const shore=c.x===0 && c.z===5200 ? 0 : (hash01(c.x,c.z,543)-.5)*205;
-  const lake=-12+67*smoothstep(560+shore,1020+shore,r)+9*Math.sin(x/94)*Math.cos(z/113);
+  const bank=c.x===0 && c.z===5200 ? r : r+smoothstep(320,640,r)*135*simplex2(x/490,z/490,543);
+  const lake=-12+67*smoothstep(560+shore,1020+shore,bank)+9*Math.sin(x/94)*Math.cos(z/113);
   return base+(lake-base)*g;
 }
 
