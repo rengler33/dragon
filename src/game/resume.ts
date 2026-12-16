@@ -9,7 +9,8 @@ export function restore(raw:string|null) {
       || Math.max(Math.abs(p.x),Math.abs(p.z))>1e10 || Math.abs(p.pitch)>1.6
       || Math.abs(p.roll)>1.6 || p.speed<0 || p.speed>200 || p.time<0) return;
     const state=createFlightState(p.x,Math.max(flightFloor(p.x,p.z)+FLIGHT.minClearance,Math.min(p.y,FLIGHT.ceiling)),p.z,p.yaw);
-    return {state:Object.assign(state,{pitch:p.pitch,roll:p.roll,speed:p.speed}),time:p.time as number};
+    return {state:Object.assign(state,{pitch:p.pitch,roll:p.roll,speed:p.speed}),time:p.time as number,
+      hour:Number.isFinite(p.hour)&&p.hour>=0&&p.hour<24?p.hour as number:undefined};
   } catch { return; }
 }
 
@@ -20,9 +21,9 @@ export function resume(params:URLSearchParams) {
   try { return restore(localStorage.getItem(key)); } catch { return; }
 }
 
-export function autosave(state:FlightState,time:()=>number){
+export function autosave(state:FlightState,time:()=>number,hour:()=>number){
   const save=()=>{
-    try { localStorage.setItem(key,JSON.stringify({...state,time:time()})); } catch { /* Private storage may be disabled. */ }
+    try { localStorage.setItem(key,JSON.stringify({...state,time:time(),hour:hour()})); } catch { /* Private storage may be disabled. */ }
   };
   setInterval(()=>{if(!document.hidden) save();},2000);
   window.addEventListener('pagehide',save);

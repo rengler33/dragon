@@ -1,3 +1,4 @@
+import { lanternHalos, lighthouseLight, litBuildings } from './nightLights';
 import { VIEW_RADIUS_CHUNKS } from './visibility';
 import { seaSurface } from './seaSurface';
 import { landmarkAt } from './landmarks';
@@ -218,9 +219,11 @@ export class ChunkManager {
       this.group.add(trees);
     }
 
-    const shapes = sceneryGeometry(cx, cz);
-    const scenery = shapes ? new THREE.Mesh(shapes, this.treeMaterial) : null;
+    const halos:number[]=[];
+    const shapes = sceneryGeometry(cx, cz, halos);
+    const scenery = shapes ? new THREE.Mesh(shapes, shapes.hasAttribute('lamp') ? litBuildings : this.treeMaterial) : null;
     if (scenery) {
+      if(halos.length)scenery.add(lanternHalos(halos));
       scenery.position.copy(terrain.position);
       this.group.add(scenery);
     }
@@ -249,6 +252,9 @@ export class ChunkManager {
     }
     const site=landmarkAt(cx*CHUNK_SIZE,cz*CHUNK_SIZE);
     let balloons:THREE.Group|null=null;
+    if(site?.kind==='beacon' && scenery){
+      scenery.add(lighthouseLight(site.x-terrain.position.x,site.y+55,site.z-terrain.position.z));
+    }
     if(site?.kind==='balloons'){
       balloons=new THREE.Group();
       balloons.position.set(site.x,site.y,site.z);
@@ -294,6 +300,7 @@ export class ChunkManager {
     }
     if (chunk.scenery) {
       this.group.remove(chunk.scenery);
+      for(const child of chunk.scenery.children)if(child instanceof THREE.Points)child.geometry.dispose();
       chunk.scenery.geometry.dispose();
     }
     if (chunk.trees) {

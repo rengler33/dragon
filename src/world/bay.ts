@@ -1,3 +1,4 @@
+import { lighthouseLight, litBuildings } from './nightLights';
 import { mediterranean } from './mediterranean';
 import * as T from 'three';
 import { Batch } from './batch';
@@ -152,9 +153,10 @@ export function bay(group:T.Group,zone:District){
   let beacon:T.Mesh|undefined;
   if(style==='cliffs'||style==='glacier'||style==='basalt'||style==='terrace'){
     const x=beaconX(style);
-    const tower=new Batch();
+    const tower=new Batch(new Set([0xffdc79]));
     lighthouse(tower,0,0,0);
-    beacon=new T.Mesh(tower.build()!,mat);
+    beacon=new T.Mesh(tower.build()!,litBuildings);
+    beacon.add(lighthouseLight(0,60,0));
     beacon.position.set(x,h(x,120),120);
     group.add(beacon);
   }

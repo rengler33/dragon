@@ -111,7 +111,7 @@
       #places h2 { margin: 0 0 0 6px; font-size: clamp(20px, 5vmin, 28px); }
       #places button { position: static; font-size: 16px; width: auto; height: 44px; padding: 0 14px; border-radius: 22px; }
       #destinations { display: grid; grid-template-columns: 1fr 1fr; gap: 12px;
-        max-height: calc(100dvh - 130px); overflow-y: auto; overscroll-behavior: contain;
+        max-height: calc(100dvh - 223px); overflow-y: auto; overscroll-behavior: contain;
         padding: 6px; scroll-padding: 6px; }
       #destinations button {
         display: grid; place-content: center; gap: 6px; height: min(134px, calc((100dvh - 210px) / 8));
@@ -131,6 +131,20 @@
         }
         #destinations span { font-size: min(7vh, 32px); }
       }
+      #times { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 6px 6px 12px; }
+      #times button { display: grid; place-content: center; gap: 5px; min-width: 0;
+        height: 76px; padding: 0; font-size: 14px; color: #233950; border-radius: 17px;
+        background: linear-gradient(#ffc4bc, #ffebc5); }
+      #times span { font-size: 34px; }
+      #times button:nth-child(2) { background: linear-gradient(#75c6ff, #dff9ff); }
+      #times button:nth-child(3) { background: linear-gradient(#ec93a6, #ffc385); }
+      #times button:nth-child(4) { background: linear-gradient(#161c52, #534698); color: white; }
+      @media (max-height: 520px) {
+        #times button { height: 48px; font-size: 12px; gap: 2px; }
+        #times span { font-size: 22px; }
+        #places header { margin-bottom: 6px; }
+        #destinations { max-height: max(66px, calc(100dvh - 175px)); }
+      }
       #places button:focus { outline: 4px solid #efa626; outline-offset: 1px; }
       #destinations button:focus { background: #fff6da; }
       @media (pointer: coarse) { #jump small { display: none; } }
@@ -147,6 +161,7 @@
           <h2 id="places-title">Jump to…</h2>
           <button id="back">‹ Back</button>
         </header>
+        <div id="times" role="group" aria-label="Jump to a time of day"></div>
         <div id="destinations"></div>
       </dialog>
       <button id="prev" data-step="-1" aria-label="Previous dragon">‹</button>

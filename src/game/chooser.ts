@@ -1,3 +1,4 @@
+import { times } from '../world/daylight';
 import { destinations, type Destination } from './destinations';
 import * as T from 'three';
 import { Dragon } from './dragon';
@@ -46,11 +47,12 @@ export class Chooser {
   private dots = document.querySelector<HTMLElement>('#dots')!;
   private places = document.querySelector<HTMLDialogElement>('#places')!;
   private jump = document.querySelector<HTMLButtonElement>('#jump')!;
+  private skyButtons:HTMLButtonElement[]=[];
   private cards: HTMLButtonElement[] = [];
   private previous = new Set<string>();
   private time = 0;
 
-  constructor(private select: (index: number, destination?: Destination) => void) {
+  constructor(private select: (index: number, destination?: Destination, hour?: number) => void) {
     const sun = new T.DirectionalLight(0xfff0d5, 2.6);
     sun.position.set(5, 8, 5);
     this.scene.add(sun, new T.HemisphereLight(0xf4faff, 0xffdaca, 1.8));
@@ -70,19 +72,7 @@ export class Chooser {
     for (const el of this.menu.querySelectorAll<HTMLButtonElement>('#prev, #next, #fly')) {
       el.onclick = () => el.dataset.step ? this.browse(Number(el.dataset.step)) : this.toggle();
     }
-    this.jump.onclick = () => this.openPlaces();
-    this.places.querySelector<HTMLButtonElement>('#back')!.onclick = () => this.places.close();
-    const grid = this.places.querySelector('#destinations')!;
-    for (const place of destinations) {
-      const card = document.createElement('button');
-      const icon = document.createElement('span');
-      icon.textContent = place.icon;
-      icon.setAttribute('aria-hidden', 'true');
-      card.append(icon, place.name);
-      card.onclick = () => this.toggle(false, place);
-      this.cards.push(card);
-      grid.append(card);
-    }
+    this.setupJump();
     window.addEventListener('keydown', e => {
       if (e.repeat) return;
       if (this.places.open) {
@@ -98,7 +88,7 @@ export class Chooser {
         e.stopImmediatePropagation();
         return;
       }
-      if (this.open && (e.code === 'KeyJ' || (document.activeElement === this.jump && ['Enter','Space'].includes(e.code)))) {
+      if (import.meta.env.DEV && this.open && (e.code === 'KeyJ' || (document.activeElement === this.jump && ['Enter','Space'].includes(e.code)))) {
         e.preventDefault();
         this.openPlaces();
         return;
@@ -112,13 +102,57 @@ export class Chooser {
     });
   }
 
+  private setupJump() {
+    if (!import.meta.env.DEV) {
+      this.jump.remove();
+      this.places.remove();
+      return;
+    }
+    this.jump.onclick = () => this.openPlaces();
+    this.places.querySelector<HTMLButtonElement>('#back')!.onclick = () => this.places.close();
+    const timeRow=this.places.querySelector('#times')!;
+    for(const preset of times){
+      const button=document.createElement('button');
+      const icon=document.createElement('span');
+      icon.textContent=preset.icon;
+      icon.setAttribute('aria-hidden','true');
+      button.append(icon,preset.name);
+      button.onclick=()=>this.toggle(false,undefined,preset.hour);
+      timeRow.append(button);
+      this.skyButtons.push(button);
+    }
+    const grid = this.places.querySelector('#destinations')!;
+    for (const place of destinations) {
+      const card = document.createElement('button');
+      const icon = document.createElement('span');
+      icon.textContent = place.icon;
+      icon.setAttribute('aria-hidden', 'true');
+      card.append(icon, place.name);
+      card.onclick = () => this.toggle(false, place);
+      this.cards.push(card);
+      grid.append(card);
+    }
+  }
+
   private openPlaces() {
+    if (!import.meta.env.DEV) return;
     this.places.showModal();
     this.cards[0].focus();
   }
 
   private moveFocus(step: number) {
     const index = this.cards.indexOf(document.activeElement as HTMLButtonElement);
+    const skyIndex=this.skyButtons.indexOf(document.activeElement as HTMLButtonElement);
+    if(skyIndex>=0){
+      if(Math.abs(step)===1)this.skyButtons[(skyIndex+step+4)%4].focus();
+      else if(step>0)this.cards[Math.floor(skyIndex/2)].focus();
+      else this.cards.at(-1)!.focus();
+      return;
+    }
+    if(step===-2 && (index===0 || index===1)){
+      this.skyButtons[index===0?1:3].focus();
+      return;
+    }
     const count = this.cards.length;
     let next = (index + step + count) % count;
     // The last card spans both columns when the grid has an odd number of places.
@@ -134,7 +168,7 @@ export class Chooser {
     if (button instanceof HTMLButtonElement && this.places.contains(button)) button.click();
   }
 
-  private toggle(cancel = false, destination?: Destination) {
+  private toggle(cancel = false, destination?: Destination, hour?: number) {
     if (this.places.open) this.places.close();
     this.open = !this.open;
     this.button.hidden = this.open;
@@ -147,7 +181,7 @@ export class Chooser {
       this.clear();
       if (cancel) this.index = this.original;
       else {
-        this.select(this.index, destination);
+        this.select(this.index, destination, hour);
         try { localStorage.setItem(key, roster[this.index].name); } catch { /* private browsing */ }
       }
     }
@@ -198,7 +232,7 @@ export class Chooser {
     for (const pad of navigator.getGamepads?.() ?? []) {
       if (!pad?.connected || pad.mapping !== 'standard') continue;
       const down = (i: number) => pad.buttons[i]?.pressed;
-      if (down(2)) held.add('jump');
+      if (import.meta.env.DEV && down(2)) held.add('jump');
       if (down(12) || pad.axes[1] < -0.55) held.add('up');
       if (down(13) || pad.axes[1] > 0.55) held.add('down');
       if (down(3)) held.add('choose');

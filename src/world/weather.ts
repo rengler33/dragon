@@ -1,3 +1,4 @@
+import { tintSky, type Daylight } from './daylight';
 import { FOG_START } from './visibility';
 import { coast, seaArches, hasArches, archRoof } from './coasts';
 import { lakeEnd, mouth, roof } from './craterFlight';
@@ -73,7 +74,7 @@ export class Weather {
 
   constructor(private horizon:T.Color, private zenith:T.Color, private fog:T.Fog, private distance:number) {}
 
-  update(camera:T.Camera, time:number, pixels:number) {
+  update(camera:T.Camera, time:number, pixels:number, light:Daylight, localNight:number) {
     const {x,y,z} = camera.position;
     const zone = climateAt(x,z);
     const desert = smoothstep(0.12,1,-zone);
@@ -94,6 +95,7 @@ export class Weather {
       if(d.zone.kind==='mars')this.zenith.lerp(new T.Color(0xb76a4a),d.weight);
       if(d.zone.kind==='aurora'||d.zone.kind==='moonwood')this.zenith.lerp(new T.Color(0x040620),d.weight);
     }
+    tintSky(this.horizon,this.zenith,light,localNight);
     const underground=d?.zone.kind==='forge' && inHalls(camera.position);
     const shade=underground?smoothstep(portal,portal-120,Math.abs(d.dz)):0;
     this.fog.color.copy(this.horizon).lerp(new T.Color(0x29233b),shade);
@@ -101,7 +103,7 @@ export class Weather {
     if(d?.zone.kind==='grove'||d?.zone.kind==='redwoods'){
       const canopy=d.weight*smoothstep(280,116,y);
       this.fog.far*=1-.68*canopy;
-      this.fog.color.lerp(woodMist,canopy);
+      this.fog.color.lerp(woodMist,canopy*(1-light.night));
     }
     this.fog.near = this.fog.far*FOG_START;
     const underArch=d?.zone.kind==='caldera' && d.dz>lakeEnd && d.dz<mouth && y<roof(d.dx,d.dz);

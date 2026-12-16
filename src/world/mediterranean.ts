@@ -1,15 +1,16 @@
+import { lampMaterial } from './nightLights';
 import * as T from 'three';
 import { Batch } from './batch';
 import { houses } from './terraces';
 
 const cube=new T.BoxGeometry(),pot=new T.CylinderGeometry(1,.72,1,8),bush=new T.DodecahedronGeometry();
 const chalk=0xfffdf2,trim=0xfff4d9,iron=0x323738,shade=0x342e2b;
-const material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
+const material=lampMaterial(T.DoubleSide);
 const lunette=new T.CircleGeometry(1,12,0,Math.PI);
 const ring=new T.RingGeometry(.81,1,14,1,0,Math.PI);
 
 function house(variant:number,shore:boolean){
-  const b=new Batch();
+  const b=new Batch(new Set([0xc1d6d1,0x302d32]));
   const wall=[chalk,0xfff9e9,0xfffffc,0xfaf5e9,0xfffdf8,0xfff0d6,0xfffff4,0xfbf9ee][variant%8];
   const shutter=[0x265648,0x405e72,0x735344,0x244f57][variant%4];
   const tile=[0xba522d,0xd36a3b,0xad462b,0xc45b34][variant%4];
@@ -52,7 +53,7 @@ function house(variant:number,shore:boolean){
       const tall=door||balcony;
       const cy=y-(tall?1:0);
       block(trim,x,cy,13.1,windowWidth+.9,tall?8:5.6,.45);
-      block(door?0x5e3827:shade,x,cy,13.38,door?3.8:windowWidth,tall?7.2:4.6,.25);
+      block(door?0x5e3827:0x302d32,x,cy,13.38,door?3.8:windowWidth,tall?7.2:4.6,.25);
       if(!door){
         if((level+variant+x)%3!==0){
           for(const s of [-1,1])block(shutter,x+s*(windowWidth/2+.59),cy,13.5,1.05,tall?7:4.7,.39);

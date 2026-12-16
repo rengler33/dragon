@@ -1,3 +1,5 @@
+import { updateLights } from './world/nightLights';
+import { advanceHour, daylight, illuminate, skyDome } from './world/daylight';
 import { FOG_START } from './world/visibility';
 import { coast } from './world/coasts';
 import { MarineLife } from './world/marine';
@@ -53,50 +55,8 @@ const sun = new THREE.DirectionalLight(0xfff2d6, 2.2);
 sun.position.set(0.5, 1, 0.35);
 scene.add(sun);
 
-// Sky dome: a vertical gradient that follows the camera.
-const sky = new THREE.Mesh(
-  new THREE.SphereGeometry(1, 24, 12),
-  new THREE.ShaderMaterial({
-    side: THREE.BackSide,
-    depthWrite: false,
-    depthTest: false,
-    fog: false,
-    uniforms: { moon:{value:0}, night:{value:0}, horizon: { value: HORIZON }, zenith: { value: ZENITH } },
-    vertexShader: /* glsl */ `
-      varying vec3 direction;
-      void main() {
-        direction = position;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }`,
-    fragmentShader: /* glsl */ `
-      uniform vec3 horizon;
-      uniform vec3 zenith;
-      varying vec3 direction;
-      uniform float moon;
-      uniform float night;
-      void main() {
-        vec3 dir=normalize(direction);
-        float t = pow(clamp(dir.y, 0.0, 1.0), 0.6);
-        vec3 color=mix(horizon,zenith,t);
-        if(night>0.){
-          vec2 uv=dir.xz/(1.+max(0.,dir.y))*226.;
-          float star=fract(sin(dot(floor(uv),vec2(41.51,17.87)))*14672.);
-          float spot=length(fract(uv)-.5);
-          color+=night*smoothstep(.0,.13,dir.y)*step(.951,star)*(1.-smoothstep(.02,.19,spot));
-        }
-        if(moon>0.){
-          float d=distance(dir,normalize(vec3(.018,.102,-1.)));
-          color+=moon*vec3(.21,.48,.95)*exp(-8.*d);
-          color+=moon*vec3(.82,.95,1.)*(1.-smoothstep(.092,.095,d));
-        }
-        gl_FragColor = vec4(color, 1.0);
-        #include <colorspace_fragment>
-      }`,
-  }),
-);
+const sky=skyDome(HORIZON,ZENITH);
 sky.scale.setScalar(VIEW_DISTANCE * 1.4);
-sky.renderOrder = -10;
-sky.frustumCulled = false;
 scene.add(sky);
 
 const nests=new DragonNests();
@@ -131,11 +91,14 @@ const startY = Math.max(groundAt(startX,startZ)+(homeStart ? 135 : 45),
   flightFloor(startX,startZ)+11, Math.min(FLIGHT.ceiling,startCoordinate('y')));
 // ?yaw= is in degrees, anticlockwise from north, for lining up screenshots.
 const saved=resume(params);
+// A separate clock lets a sky jump leave boats, weather and wildlife in motion.
+let hour=saved?.hour ?? (debug && params.has('hour') ? THREE.MathUtils.euclideanModulo(startCoordinate('hour'),24) : 10);
 const state = saved?.state ?? createFlightState(startX,startY,startZ,startCoordinate('yaw')*Math.PI/180);
 let dragon = new Dragon(roster[lastChoice()]);
 scene.add(dragon.group, dragon.shadow);
 let chase = new ChaseCamera(camera, state);
-const chooser = new Chooser((index, destination) => {
+const chooser = new Chooser((index, destination, jumpHour) => {
+  if(jumpHour!==undefined)hour=jumpHour;
   if (destination) {
     Object.assign(state, arrive(destination));
     camera.fov = 60;
@@ -144,6 +107,7 @@ const chooser = new Chooser((index, destination) => {
     chunks.prime(state.x, state.z, 3);
     last = performance.now();
   }
+  if(dragon.breed===roster[index])return;
   scene.remove(dragon.group, dragon.shadow);
   dragon.dispose();
   dragon = new Dragon(roster[index]);
@@ -188,7 +152,7 @@ chunks.prime(state.x, state.z, 3);
 
 let last = performance.now();
 let worldTime = saved?.time ?? (debug ? Math.max(0,startCoordinate('time')) : 0);
-autosave(state,()=>worldTime);
+autosave(state,()=>worldTime,()=>hour);
 function frame(now: number): void {
   const dt = Math.max(0, Math.min((now - last) / 1000, 0.25));
   last = now;
@@ -217,6 +181,7 @@ function frame(now: number): void {
   garden.avoid(camera.position,worldTime+dt,0,state.yaw);
   chunks.update(state.x, state.z, 4);
   worldTime += dt;
+  hour=advanceHour(hour,dt);
   chunks.animate(worldTime);
   nests.update(state.x,state.y,state.z,worldTime);
   marine.update(state.x,state.z,worldTime);
@@ -226,12 +191,13 @@ function frame(now: number): void {
   transport.update(state.x,state.z,worldTime);
   sanctuaries.update(state.x,state.z,worldTime);
   const moon=district?.zone.kind==='moonwood'?district.weight:0;
-  sky.material.uniforms.moon.value=moon;
-  const night=district?.zone.kind==='aurora'?district.weight:moon;
-  sky.material.uniforms.night.value=night;
-  sun.intensity=2.2-1.98*night;
-  fill.intensity=1.5-.83*night;
-  chunks.seaMaterial.uniforms.night.value=night;
+  const localNight=district?.zone.kind==='aurora'?district.weight:moon;
+  const light=daylight(hour,localNight);
+  updateLights(light.night,worldTime,canvas.height);
+  illuminate(sky,sun,fill,light,localNight,moon,worldTime);
+  chunks.seaMaterial.uniforms.night.value=light.night;
+  chunks.seaMaterial.uniforms.lightDir.value.copy(sky.material.uniforms.sunDir.value).lerp(sky.material.uniforms.moonDir.value,light.night).normalize();
+  chunks.seaMaterial.uniforms.lightColor.value.copy(sun.color);
   chunks.seaMaterial.uniforms.tint.value.copy(ocean);
   if(district){
     const style=district.zone.kind==='bay'?coast(district.zone):null;
@@ -239,7 +205,7 @@ function frame(now: number): void {
     chunks.seaMaterial.uniforms.tint.value.lerp(tint,district.weight);
   }
 
-  weather.update(camera,worldTime,canvas.height);
+  weather.update(camera,worldTime,canvas.height,light,localNight);
   garden.update(state.x,state.z,worldTime);
   sky.position.copy(camera.position);
 

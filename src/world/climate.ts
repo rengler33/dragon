@@ -1,6 +1,6 @@
 import { climateBias } from './continents';
 import { WORLD_SEED } from './seed';
-import { simplex2, smoothstep, fbm } from './noise';
+import { clamp01, simplex2, smoothstep, fbm } from './noise';
 
 export const CLOUD_BASE = 1420;
 export const SNOW_LINE = 445;
@@ -36,6 +36,19 @@ export function climateHeight(x: number,z: number,ground: number,climate=climate
   const spur = 1-Math.abs(simplex2(x/990,z/990,SEED+5));
   const range = 262+52*spur+0.5*ground;
   return ground + (range-ground)*climate;
+}
+
+// Accumulation belongs to the ground, independent of the weather at flight
+// altitude. The coldest ranges carry snow farther down sheltered slopes.
+export function groundTint(x:number,z:number){
+  return clamp01(fbm(x/300,z/300,2,WORLD_SEED+404)*.5+.5);
+}
+
+export function snowCover(climate:number,h:number,ny:number,tint:number){
+  const alpine=smoothstep(.05,.49,climate);
+  const cold=smoothstep(.6,1,climate);
+  const line=400+alpine*(SNOW_LINE-400+(tint-.5)*102)-90*cold;
+  return smoothstep(line-32,line+46,h)*smoothstep(.58,.87,ny)*smoothstep(-.42,0,climate);
 }
 
 export function snowfall(climate:number, altitude:number) {

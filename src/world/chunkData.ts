@@ -8,7 +8,7 @@ import { DENSITY, speciesAt, type Species } from './flora';
 import { outcropAt } from './outcrops';
 import { gardenAt } from './regions';
 import { heatAt, lavaAt } from './volcanic';
-import { climateAt, SNOW_LINE } from './climate';
+import { climateAt, groundTint, snowCover } from './climate';
 import { roadDistance } from './roads';
 import { clamp01, fbm, hash01, simplex2, smoothstep } from './noise';
 import { isCapital, castleAt, canopyAt, forestAt, heightAt, land, type Land, WORLD_SEED } from './terrain';
@@ -141,7 +141,7 @@ export const surface = { strata: 0, speckle: 0 };
  *   read straight after heightAt for the same point.
  */
 export function terrainColor(wx: number, wz: number, h: number, ny: number, shape: Land = FLAT): RGB {
-  const tint = clamp01(fbm(wx / 300, wz / 300, 2, WORLD_SEED + 404) * 0.5 + 0.5);
+  const tint = groundTint(wx,wz);
   let c = mix(GRASS_LIGHT, GRASS_DARK, tint);
   // Drifts of dry, straw-coloured grass break up the green.
   const dry = smoothstep(0.08, 0.5, fbm(wx / 1100, wz / 1100, 2, WORLD_SEED + 405));
@@ -196,10 +196,13 @@ export function terrainColor(wx: number, wz: number, h: number, ny: number, shap
     strata *= 1 - bare;
   }
 
-  const snowLine = 400 + alpine*(SNOW_LINE-400+(tint-0.5)*102);
-  const coverage = smoothstep(snowLine-32,snowLine+46,h)*smoothstep(0.58,0.87,ny)*smoothstep(-0.42,0,climate);
-  const snow = mix(ICE,SNOW,clamp01((ny-0.59)*2.3 + tint*0.28));
-  c = mix(c,snow,coverage);
+  const coverage = snowCover(climate,h,ny,tint);
+  if(coverage>0){
+    // Gentle wind streaks reveal the contours even on fully white slopes.
+    const drift=simplex2(wx/82,wz/19+2*tint,WORLD_SEED+406);
+    const powder=clamp01((ny-.59)*2.1+.16*tint+.16*drift);
+    c=mix(c,mix(ICE,SNOW,powder),coverage);
+  }
   c = mix(c, SEABED, smoothstep(0, -10, h));
   let soft = Math.max(coverage, smoothstep(0, -6, h));
   const heat=heatAt(wx,wz);
@@ -696,7 +699,7 @@ function buildTrees(cx: number, cz: number) {
       if (s < 0.65) continue;
       const grove = fbm(wx / 540, wz / 540, 2, WORLD_SEED + 506);
       const blend: Tint = (a, b) => mix(a, b, tint);
-      SHAPES[species](buf, wx - originX, h - 0.3, wz - originZ, s, blend, grove > 0.24, climate > 0.22 && h > 320 + 64 * tint);
+      SHAPES[species](buf, wx - originX, h - 0.3, wz - originZ, s, blend, grove > 0.24, climate > .22 && h > 270 && snowCover(climate,h,4/Math.hypot(dx,dz,4),groundTint(wx,wz)) > .32);
       treeCount++;
     }
   }

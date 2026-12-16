@@ -7,7 +7,7 @@ import { wonders, type Wonder } from './wonders';
 import { regionIndex } from './terrain';
 import { landmarkAt } from './landmarks';
 import { roadDistance, bridgeSpans } from './roads';
-import { CLOUD_BASE, climateAt } from './climate';
+import { CLOUD_BASE, climateAt, groundTint, snowCover } from './climate';
 import { caveAt, caveDepth, caveBend, type Cave, TUNNEL } from './discoveries';
 import * as THREE from 'three';
 import { heightAt, villageAt, cityHeight, isCapital, castleAt, WORLD_SEED } from './terrain';
@@ -26,8 +26,12 @@ const spire = new THREE.ConeGeometry(1, 1, 12);
 const cliff = new THREE.CylinderGeometry(1, 0.64, 1, 9);
 const tooth = new THREE.ConeGeometry(1, 1, 7).rotateX(Math.PI);
 
+const castleGlass=0x354067;
+const houseGlass=[0x7db5bd,0xffbf61,0x7094a5,0xffdf8c];
+const litColors=new Set([castleGlass,...houseGlass,0xffeea3,0xffdc48,0xffca55,0xffd459,0xffb62d]);
+
 function castle(b: Batch, x: number, y: number, z: number, style: number) {
-  const wall = 0xffe6bd, trim = 0xd6aa85, gold = 0xffb83b, glass = 0x354067;
+  const wall = 0xffe6bd, trim = 0xd6aa85, gold = 0xffb83b, glass = castleGlass;
   const roof = [0x4854aa, 0xb6375b, 0x187d87][style];
   const flag = [0xf23a5e, 0xffba32, 0xef6288][style];
   function tower(u: number, v: number, r: number, h: number, banner: boolean) {
@@ -116,7 +120,7 @@ function cottage(b:Batch,x:number,y:number,z:number,a:number,w:number,h:number,d
   const sin=Math.sin(a),cos=Math.cos(a), front=d/2, half=w/2;
   const wood=0x59332a,cream=0xffe6ad,shadow=0x302831;
   const accent=[0x226967,0xa44134,0x355877,0x59743c,0x974450][style%5];
-  const glass=[0x7db5bd,0xffbf61,0x7094a5,0xffdf8c][style%4];
+  const glass=houseGlass[style%4];
   const course=new THREE.Color(roof).multiplyScalar(.72).getHex();
   function part(shape:THREE.BufferGeometry,color:number,u:number,v:number,out:number,
                 width:number,height:number,depth:number,yaw=0,slope=0){
@@ -716,15 +720,16 @@ const bell=petalRoof([[11,0],[18,0],[13,3],[9,8],[5,16],[0,24]]);
 const edging=petalRoof([[17.8,-1],[18.2,0],[17.8,.45]]);
 const timber=0x663640, honey=0xe7a55f, brass=0xffc257, light=0xffeea3;
 
-function treeHouse(b:Batch,x:number,y:number,z:number,a:number,s:number,style:number){
+function treeHouse(b:Batch,halos:number[],x:number,y:number,z:number,a:number,s:number,style:number){
   const roof=[0xb52e57,0x117e83,0x6443a9][style];
   const shade=[0x772047,0x145265,0x3d316a][style];
   const h=19+style*3;
   // Local frame: the front door faces out towards the deck railing.
   function part(shape:THREE.BufferGeometry,color:number,u:number,v:number,out:number,
                 w:number,height:number,d:number,angle=0,slope=0){
-    b.add(shape,color,x+s*(u*Math.cos(a)+out*Math.sin(a)),y+s*v,
-      z+s*(out*Math.cos(a)-u*Math.sin(a)),w*s,height*s,d*s,a+angle,slope);
+    const px=x+s*(u*Math.cos(a)+out*Math.sin(a)),pz=z+s*(out*Math.cos(a)-u*Math.sin(a));
+    if(shape===crown && color===light) halos.push(px,y+s*v,pz,10*s);
+    b.add(shape,color,px,y+s*v,pz,w*s,height*s,d*s,a+angle,slope);
   }
   part(mast,[0xffdb9b,0xffc485,0xffe4c6][style],0,h/2,0,11,h,11);
   for(const level of [2,h-2]) part(mast,timber,0,level,0,11.6,1.6,11.6);
@@ -787,7 +792,7 @@ function treeHouse(b:Batch,x:number,y:number,z:number,a:number,s:number,style:nu
   part(cube,roof,3.4,tip+5,0,7,3,.35);
 }
 
-function canopyVillage(b:Batch,x:number,z:number) {
+function canopyVillage(b:Batch,halos:number[],x:number,z:number) {
   const trees=wonders(regionIndex(x),regionIndex(z)).filter(w=>w.kind==='tree');
   if(trees.length<2) return;
   const deck=(w:Wonder)=>w.y+114*(w.scale??1);
@@ -798,7 +803,7 @@ function canopyVillage(b:Batch,x:number,z:number) {
     b.add(mast,0xe2a55e,u,y,v,74*s,3*s,74*s);
     for(let k=0;k<6;k++) {
       const a=k*Math.PI/3,px=u+55*s*Math.sin(a),pz=v+55*s*Math.cos(a);
-      treeHouse(b,px,y,pz,a,s,(k+index)%3);
+      treeHouse(b,halos,px,y,pz,a,s,(k+index)%3);
     }
     // Timber knees carry the rim. Leave a gate at each bridge landing.
     const gates=trees.slice(Math.max(0,index-1),index+2).filter(t=>t!==w)
@@ -813,6 +818,7 @@ function canopyVillage(b:Batch,x:number,z:number) {
       b.add(cube,timber,px,y+4*s,pz,1.1*s,7*s,1.1*s,a);
       for(const h of [3,6]) b.add(cube,0x9d5838,px,y+h*s,pz,13*s,.85*s,1*s,a);
       if(k%3===0){
+        halos.push(px,y+8*s,pz,13*s);
         b.add(crown,light,px,y+8*s,pz,1.5*s,2.25*s,1.5*s);
         b.add(spire,0x317378,px,y+10*s,pz,1.9*s,2*s,1.9*s);
       }
@@ -837,6 +843,11 @@ function canopyVillage(b:Batch,x:number,z:number) {
       }
       const rx=u+Math.sin(a)*(r+7*s),rz=v+Math.cos(a)*(r+7*s);
       b.add(cube,timber,rx,level+3*s,rz,s,7*s,s,a);
+      if(k%5===0){
+        halos.push(rx,level+8*s,rz,11*s);
+        b.add(crown,light,rx,level+8*s,rz,1.4*s,2*s,1.4*s);
+        b.add(spire,0x317378,rx,level+10*s,rz,1.7*s,2*s,1.7*s);
+      }
       b.add(cube,honey,rx,level+6*s,rz,s,s,(r+7*s)*turn+.5*s,a+Math.PI/2,rise/((r+7*s)*turn));
     }
     if(!index) return;
@@ -854,6 +865,7 @@ function canopyVillage(b:Batch,x:number,z:number) {
         b.add(cube,0x743e38,rx,py+6,rz,0.85,1,width+0.3,yaw,slope);
         if(k%3===0) {
           b.add(cube,0x60364a,rx,py+3,rz,1,9,1);
+          halos.push(rx,py+8,rz,14);
           b.add(crown,0xffdc48,rx,py+8,rz,1.7,2.5,1.7);
         }
       }
@@ -944,6 +956,7 @@ function outcrops(b:Batch,x:number,z:number) {
     const [dark,light]=rockColors[group.zone];
     for(const rock of group.rocks){
       const {w,rise,depth,tint,yaw}=rock;
+      const snowy=group.zone==='alpine' && snowCover(climateAt(rock.x,rock.z),rock.y,1,groundTint(rock.x,rock.z))>.5;
       const start=b.positions.length;
       const color=new THREE.Color(dark).lerp(new THREE.Color(light),0.28+0.57*tint);
       b.add(stone,color.getHex(),rock.x-x,rock.y,rock.z-z,w,rise,depth,yaw);
@@ -951,7 +964,7 @@ function outcrops(b:Batch,x:number,z:number) {
         const top=(b.positions[n+1]+b.positions[n+4]+b.positions[n+7])/3-rock.y;
         const face=color.clone().multiplyScalar(0.8+0.38*top/rise);
         if(top>0.42*rise){
-          if(group.zone==='alpine' && rock.y>420) face.setHex(0xe7f2ff);
+          if(snowy) face.setHex(0xe7f2ff);
           if(group.zone==='meadow' && tint>0.53) face.lerp(new THREE.Color(0x729043),0.68);
         }
         for(let p=n;p<n+9;p+=3){
@@ -1286,7 +1299,7 @@ function desertCamp(b:Batch,x:number,z:number,site:NonNullable<ReturnType<typeof
     for(const s of [-1,1]){
       b.add(cube,cream,s*1.75,2.1,7.05,0.7,4.2,0.4);
       b.add(mast,wood,s*3.4,2,9,0.18,4,0.18);
-      b.add(crown,gold,s*3.4,4.3,9,0.5,0.55,0.5);
+      b.add(crown,0xffb62d,s*3.4,4.3,9,0.5,0.55,0.5);
     }
     b.add(cube,cloth,0,0.14,11.5,4.6,0.28,8);
     b.add(cube,cream,0,0.2,11.5,3.4,0.28,6.8);
@@ -1370,7 +1383,7 @@ function cliffDwelling(b:Batch,x:number,z:number,site:NonNullable<ReturnType<typ
   const dx=-gx/g,dz=-gz/g,ax=dz,az=-dx,yaw=Math.atan2(dx,dz);
   const climate=climateAt(site.x,site.z);
   // Adobe pueblos in dry country, whitewashed mountain houses elsewhere.
-  const pueblo=climate<-0.4, snowy=climate>0.3 && site.y>300;
+  const pueblo=climate<-0.4, snowy=climate>.3 && snowCover(climate,site.y,1,groundTint(site.x,site.z))>.5;
   const adobe=[0xd9b98a,0xc79a63,0xe2c79c,0xb9855a],wood=0x5a3a26,dark=0x2a1c16;
   const roofs=snowy?[0xeef4fb,0xdfe9f5]:[0xa33b2e,0x8f3027,0x4a4f63,0xb5562f];
   const flags=[0x2f6fd0,0xfff6e6,0xd43a2f,0x3d9a4a,0xf2c230];
@@ -1598,11 +1611,11 @@ function landmark(b:Batch,x:number,z:number) {
   }
 }
 
-export function sceneryGeometry(cx: number, cz: number) {
+export function sceneryGeometry(cx: number, cz: number, halos:number[]=[]) {
   const x = cx * CHUNK_SIZE, z = cz * CHUNK_SIZE;
   const owns = (p: {x: number; z: number}) =>
     Math.floor(p.x / CHUNK_SIZE) === cx && Math.floor(p.z / CHUNK_SIZE) === cz;
-  const batch = new Batch();
+  const batch = new Batch(litColors);
   const c = castleAt(x, z);
   if (c && owns(c)) {
     const home = isCapital(c);
@@ -1617,7 +1630,7 @@ export function sceneryGeometry(cx: number, cz: number) {
   }
   outcrops(batch,x,z);
   bridges(batch,x,z);
-  canopyVillage(batch,x,z);
+  canopyVillage(batch,halos,x,z);
   landmark(batch,x,z);
   if (climateAt(x+128,z+128)<-0.3) desertPlants(batch,x,z);
   const cave = caveAt(x+CHUNK_SIZE/2,z+CHUNK_SIZE/2);

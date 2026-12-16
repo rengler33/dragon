@@ -1,5 +1,6 @@
+import { landmarkAt } from '../src/world/landmarks';
 import { expect, it } from 'vitest';
-import { climateAt, CLOUD_BASE, snowfall } from '../src/world/climate';
+import { climateAt, CLOUD_BASE, snowfall, snowCover } from '../src/world/climate';
 import { flightFloor, forestAt, groundAt } from '../src/world/terrain';
 import { createFlightState, FLIGHT, stepFlight } from '../src/game/flight';
 import { skirtIslands } from '../src/world/islands';
@@ -51,5 +52,28 @@ it('can cross both zones at full travel speed even when diving', () => {
       expect(highest).toBeGreaterThan(750);
       expect(s.z).toBeLessThan(-11000);
     } else expect(s.x).toBeGreaterThan(11000);
+  }
+});
+
+it('holds snow on cold shelves while leaving cliffs and low valleys exposed', () => {
+  expect(snowCover(1,410,1,.5)).toBe(1);
+  expect(snowCover(.55,410,1,.5)).toBeLessThan(.1);
+  expect(snowCover(1,760,.5,.5)).toBe(0);
+  expect(snowCover(1,270,1,.5)).toBe(0);
+});
+
+it('keeps snowfolk off alpine shores and foothills and on continuous high snow', () => {
+  for(const [cx,cz] of [[-11,-40],[-13,-39],[-6,-31],[39,-10],[-1,0]]){
+    expect(landmarkAt(cx*256,cz*256)?.kind).not.toBe('snowfolk');
+  }
+  const site=landmarkAt(-256,-25*256)!;
+  expect(site.kind).toBe('snowfolk');
+  const {positions,normals,colors}=buildChunkData(-1,-25);
+  for(let i=0;i<positions.length;i+=3){
+    const x=positions[i]-256,z=positions[i+2]-25*256;
+    if(Math.hypot(x-site.x,z-site.z)>56) continue;
+    expect(normals[i+1]).toBeGreaterThan(.8);
+    expect(colors[i+2]).toBeGreaterThan(.85);
+    expect(colors[i]).toBeGreaterThan(.55);
   }
 });

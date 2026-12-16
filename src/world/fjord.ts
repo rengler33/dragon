@@ -1,3 +1,4 @@
+import { lampMaterial } from './nightLights';
 import * as T from 'three';
 import { Batch } from './batch';
 import { layout } from './districtLayout';
@@ -8,6 +9,7 @@ const cube=new T.BoxGeometry(),cone=new T.ConeGeometry(1,1,8),trunk=new T.Cylind
 const leaf=new T.DodecahedronGeometry(),ice=new T.OctahedronGeometry();
 const timber=0x542f31,cream=0xffedc6,slate=0x244462,light=0xffc34e,snow=0xf2f8ff;
 const material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
+const lit=lampMaterial(T.DoubleSide);
 const gable=new T.BufferGeometry();
 gable.setAttribute('position',new T.Float32BufferAttribute([
   -1,0,1,1,0,1,0,1,1, 1,0,-1,-1,0,-1,0,1,-1
@@ -138,13 +140,14 @@ export function frostfjord(group:T.Group,zone:District){
   for(const kind of ['lodge','hall','birch','pine','elder'] as const){
     const items=sites.filter(p=>p.kind===kind);
     for(const variant of new Set(items.map(p=>p.variant))){
-      const b=new Batch();
+      const b=new Batch(new Set([light]));
       if(kind==='lodge') lodge(b,variant);
       else if(kind==='hall') staveHall(b);
       else if(kind==='elder') elder(b,variant);
       else groveTree(b,kind==='pine',variant);
       const copies=items.filter(p=>p.variant===variant);
-      const batch=new T.InstancedMesh(b.build()!,material,copies.length);
+      const geometry=b.build()!;
+      const batch=new T.InstancedMesh(geometry,geometry.hasAttribute('lamp')?lit:material,copies.length);
       const obj=new T.Object3D();
       copies.forEach((p,i)=>{
         obj.position.set(p.x,p.y,p.z);

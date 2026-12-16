@@ -1,3 +1,4 @@
+import { litBuildings } from './nightLights';
 import * as THREE from 'three';
 import { Batch } from './batch';
 import { layout } from './districtLayout';
@@ -6,6 +7,7 @@ import { riverBend, riverBridges, type District } from './districts';
 const cube=new THREE.BoxGeometry(),mast=new THREE.CylinderGeometry(1,1,1,12);
 const crown=new THREE.IcosahedronGeometry(),spire=new THREE.ConeGeometry(1,1,12);
 const mat=new THREE.MeshLambertMaterial({vertexColors:true});
+const lamps=new Set([0xffde91,0xff5221,0xff3617,0xffcf76,0xffc570]);
 
 // One quarter of a hipped roof. Each tile course dips in the middle and
 // sweeps upwards at the hips. The fascia follows the exact same edge.
@@ -223,21 +225,21 @@ function skiff(b:Batch){
 
 export function riverTown(group:THREE.Group,zone:District){
   function model(draw:(b:Batch)=>void){
-    const b=new Batch();
+    const b=new Batch(lamps);
     draw(b);
     return b.build()!;
   }
-  group.add(new THREE.Mesh(model(b=>waterfront(b,zone)),mat));
+  group.add(new THREE.Mesh(model(b=>waterfront(b,zone)),litBuildings));
   const hull=model(skiff);
   const gap=riverBridges(zone)[2].z;
   const boats=landings.map(dock=>{
-    const mesh=new THREE.Mesh(hull,mat);
+    const mesh=new THREE.Mesh(hull,litBuildings);
     group.add(mesh);
     return {mesh,dock,span:Math.min(84,Math.abs(Math.abs(dock)-gap)-38)};
   });
   const bridge=model(moonBridge);
   for(const {x,z} of riverBridges(zone)){
-    const mesh=new THREE.Mesh(bridge,mat);
+    const mesh=new THREE.Mesh(bridge,litBuildings);
     mesh.position.set(x,0,z);
     group.add(mesh);
   }
@@ -253,7 +255,7 @@ export function riverTown(group:THREE.Group,zone:District){
         else if(kind==='courtyard') courtyard(b,variant===1);
         else gardenTree(b,variant);
       });
-      const batch=new THREE.InstancedMesh(geometry,mat,copies.length);
+      const batch=new THREE.InstancedMesh(geometry,geometry.hasAttribute('lamp')?litBuildings:mat,copies.length);
       copies.forEach((item,i)=>{
         matrix.position.set(item.x,item.y,item.z);
         matrix.rotation.y=item.yaw;
