@@ -15,6 +15,7 @@ export const destinations = [
   { name: 'Bramble Hollow', icon: '🚪', x: 36000, z: 16720, altitude: 63 },
   { name: 'Golden Tor', icon: '🏔️', x: -12000, z: -31160, altitude: 184 },
   { name: 'Silverwater', icon: '🛶', x: 20000, z: -31160, altitude: 119 },
+  { name: 'Tideweave Village', icon: '🛖', x: -28000, z: 33075, altitude: 68 },
   { name: 'Pirate Cove', icon: '🏴‍☠️', x: -12000, z: 33190, altitude: 102 },
   { name: 'Jade Bay', icon: '🏝️', x: 12000, z: 8910, altitude: 78 },
   { name: 'Firefly Wood', icon: '🌳', x: 0, z: 8760, altitude: 73 },

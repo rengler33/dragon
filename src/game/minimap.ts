@@ -7,9 +7,9 @@ const IN_FLIGHT = 2;
 const MOSAIC = Math.ceil(MAP_RANGE / MAP_TILE);
 
 const EMOJI: Record<MapIcon, string> = {
-  aurora:'🌌',falls:'🌈',paddies:'🌾',geysers:'♨️',reef:'🪸',dunes:'🏖️',windows:'🌄',icefall:'🧊',baobabs:'🌳',flamingos:'🦩',redwoods:'🌲',pillars:'⛰️',springs:'♨️',basalt:'🪨',socotra:'🌴',grove:'🌳',hollow:'🚪',tussock:'🏔️',glacial:'🛶',cove:'🏴‍☠️',bay:'🏝️',caldera:'🏞️',forge:'⛰️',fjord:'❄️',river:'🏮',marsh:'🪷',spire:'🌿',chimneys:'🏜️',surf:'🌊',salt:'🐚',rail:'🚂',capital: '🏰', castle: '🏰', village: '🏡', tree: '🌳', volcano: '🌋', glass: '💎',
+  aurora:'🌌',falls:'🌈',paddies:'🌾',geysers:'♨️',reef:'🪸',dunes:'🏖️',windows:'🌄',icefall:'🧊',baobabs:'🌳',flamingos:'🦩',redwoods:'🌲',pillars:'⛰️',springs:'♨️',basalt:'🪨',socotra:'🌴',grove:'🌳',hollow:'🚪',tussock:'🏔️',glacial:'🛶',lagoon:'🛖',cove:'🏴‍☠️',bay:'🏝️',caldera:'🏞️',forge:'⛰️',fjord:'❄️',river:'🏮',marsh:'🪷',spire:'🌿',chimneys:'🏜️',surf:'🌊',salt:'🐚',rail:'🚂',capital: '🏰', castle: '🏰', village: '🏡', tree: '🌳', volcano: '🌋', glass: '💎',
 };
-const BIG: Record<MapIcon, number> = { aurora:1.4,falls:1.4,paddies:1.4,geysers:1.4,reef:1.4,dunes:1.4,windows:1.4,icefall:1.4,baobabs:1.4,flamingos:1.4,redwoods:1.4,pillars:1.4,springs:1.4,basalt:1.4,socotra:1.4,grove:1.4,hollow:1.4,tussock:1.4,glacial:1.4,cove:1.4,bay:1.4,caldera:1.4,forge:1.4,fjord:1.4,river:1.35,marsh:1.3,spire:1.3,chimneys:1.3,surf:1.3,salt:1.3,rail:1.1,capital: 1.5, castle: 1.05, village: 0.85, tree: 0.95, volcano: 1.4, glass: 1.4 };
+const BIG: Record<MapIcon, number> = { aurora:1.4,falls:1.4,paddies:1.4,geysers:1.4,reef:1.4,dunes:1.4,windows:1.4,icefall:1.4,baobabs:1.4,flamingos:1.4,redwoods:1.4,pillars:1.4,springs:1.4,basalt:1.4,socotra:1.4,grove:1.4,hollow:1.4,tussock:1.4,glacial:1.4,lagoon:1.4,cove:1.4,bay:1.4,caldera:1.4,forge:1.4,fjord:1.4,river:1.35,marsh:1.3,spire:1.3,chimneys:1.3,surf:1.3,salt:1.3,rail:1.1,capital: 1.5, castle: 1.05, village: 0.85, tree: 0.95, volcano: 1.4, glass: 1.4 };
 
 /**
  * A round map that turns with the dragon, so up on the map is always straight
@@ -49,7 +49,7 @@ export class Minimap {
   }
 
   /** @param yaw flight yaw: 0 faces north (-Z), positive turns left. */
-  update(x: number, z: number, yaw: number): void {
+  update(x: number, z: number, yaw: number, nests: readonly {x:number;z:number}[] = []): void {
     this.request(x, z);
     const css = this.canvas.clientWidth;
     if (!css) return;
@@ -90,6 +90,16 @@ export class Minimap {
         g.font = `${(r * 0.2 * BIG[f.icon]).toFixed(1)}px system-ui, "Apple Color Emoji", sans-serif`;
         g.fillText(EMOJI[f.icon], sx, sy);
       }
+    }
+    for(const nest of nests){
+      const dx=(nest.x-x)*scale, dz=(nest.z-z)*scale;
+      const sx=r+dx*cos-dz*sin, sy=r+dx*sin+dz*cos;
+      g.beginPath();
+      g.arc(sx,sy,r*.15,0,Math.PI*2);
+      g.fillStyle='#553050';
+      g.fill();
+      g.font=`${r*.23}px system-ui, "Apple Color Emoji", sans-serif`;
+      g.fillText('🥚',sx,sy);
     }
     g.restore();
 

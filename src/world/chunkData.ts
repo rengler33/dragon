@@ -291,6 +291,12 @@ export function terrainColor(wx: number, wz: number, h: number, ny: number, shap
       const trail=smoothstep(27,5,Math.abs(district.dx+21*Math.sin(district.dz/93)+6*specks));
       c=mix(c,mix(moss,[.46,.33,.122],trail*.67),weight);
     }
+    if(zone.kind==='lagoon'){
+      const patch=simplex2(wx/41,wz/45,812)+.34*simplex2(wx/11,wz/13,147);
+      const reef=mix([.014,.119,.103],[.36,.74,.56],smoothstep(-.55,-.02,patch));
+      const beach=mix(reef,[1,.897,.676],smoothstep(-8,1,h));
+      c=mix(c,mix(beach,[.026,.148,.073],smoothstep(4,18,h)),weight);
+    }
     if(zone.kind==='bay'||zone.kind==='cove'){
       const style=zone.kind==='cove'?'karst':coast(zone);
       const cold=style==='glacier'||style==='ice';

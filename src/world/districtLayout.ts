@@ -1,3 +1,4 @@
+import { lagoonPlan } from './tidewater';
 import { brook, cottages, mill } from './highCountry';
 import { fjordAxis, riverBend, riverBridges, type District } from './districts';
 import { groundAt, heightAt } from './terrain';
@@ -31,7 +32,11 @@ export function layout(zone:District) {
   function add(kind:Plant['kind'],x:number,z:number,scale:number,yaw:number,height:number,radius:number,variant=0,y=groundAt(zone.x+x,zone.z+z)){
     list.push({kind,x,z,scale,yaw,height:height*scale,radius:radius*scale,variant,y});
   }
-  if(zone.kind==='hollow'){
+  if(zone.kind==='lagoon'){
+    const {trees,homes}=lagoonPlan(zone);
+    for(const [x,,z] of trees)add('tree',x,z,1,0,280,59,0,0);
+    for(const h of homes)add('lodge',h.x,h.z,h.scale,h.yaw,77,57,0,0);
+  }else if(zone.kind==='hollow'){
     for(const p of cottages)add('lodge',p.x,p.z,1,p.yaw,43,46,p.variant);
     add('tower',mill.x,mill.z,1,0,85,32,6);
     for(let i=0;i<550;i++){

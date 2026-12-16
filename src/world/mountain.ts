@@ -1,3 +1,4 @@
+import { clearRoots } from './tidewater';
 import { clearWindows } from './sandstone';
 import { archCamera, hasArches } from './coasts';
 import { craterCamera } from './craterFlight';
@@ -72,6 +73,7 @@ export function moveMountain(p:Position,zone:District,dx:number,dy:number,dz:num
 
 export function keepCameraClear(camera:Position,rider:Position){
   const d=districtAt(rider.x,rider.z);
+  if(d?.zone.kind==='lagoon')return clearRoots(camera,d.zone,5);
   if(d?.zone.kind==='windows')return clearWindows(camera,d.zone,4);
   if((d?.zone.kind==='cove' || (d?.zone.kind==='bay' && hasArches(d.zone))))return archCamera(camera,rider,d.zone);
   if(d?.zone.kind==='caldera')return craterCamera(camera,rider,d.zone);

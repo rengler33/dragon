@@ -1,3 +1,4 @@
+import { lagoonBed } from './tidewater';
 import { alpineHeight, hollowHeight } from './highCountry';
 import { fallsLip, mineralRadius, reefBed, riceLevel } from './naturalSites';
 import { climateAt } from './climate';
@@ -47,11 +48,12 @@ const originalReserves=[
 const reserves=[...originalReserves,...highCountry];
 export const isReserve=(zone:District)=>reserves.some(d=>d.kind===zone.kind);
 const cove={kind:'cove',x:-12000,z:32000,sky:0x88d8ed,ground:[.87,.68,.36]} as const;
-type Template=typeof types[number]|typeof reserves[number]|typeof cove;
+const lagoon={kind:'lagoon',x:-28000,z:32000,sky:0x8cdbe8,ground:[.95,.83,.58]} as const;
+type Template=typeof types[number]|typeof reserves[number]|typeof cove|typeof lagoon;
 export type District=Omit<Template,'x'|'z'> & {
   x:number; z:number; seed:number; phase:number; stretch:number; width:number;
 };
-const templates:District[]=[...types,...reserves,cove].map(t=>({...t,seed:0,phase:0,stretch:1,width:1}));
+const templates:District[]=[...types,...reserves,cove,lagoon].map(t=>({...t,seed:0,phase:0,stretch:1,width:1}));
 export const districts=templates.slice(0,types.length);
 
 // Keep the original destinations intact. Distant copies are identified by
@@ -91,14 +93,15 @@ function provincialIndex(i:number,j:number){
   const x=i*4000,z=j*4000;
   if(Math.max(Math.abs(x),Math.abs(z))<10800)return -1;
   const climate=climateAt(x,z),roll=hash01(i,j,WORLD_SEED+663);
-  const named=x===cove.x && z===cove.z ? cove : reserves.find(d=>d.x===x && d.z===z);
+  const named=[cove,lagoon,...reserves].find(d=>d.x===x && d.z===z);
   const offshore=shoreDistance(x,z)<0;
   const reserve=!offshore && hash01(i,j,WORLD_SEED+1128)<.46;
   // Give the new valleys their own roll so other reserve types keep their locations.
   const pool=hash01(i,j,WORLD_SEED+2094)<.17?highCountry:originalReserves;
+  const coast=climate<0 && roll<.26?'cove':climate<0 && roll<.45?'lagoon':'bay';
   const type=named?.kind ?? (reserve
     ? pool[Math.floor(roll*pool.length)].kind
-    : offshore?(climate<0 && roll<.26?'cove':'bay'):climate>.23?(roll<.58?'fjord':'forge')
+    : offshore?coast:climate>.23?(roll<.58?'fjord':'forge')
     :climate<-.23?(roll<.63?'chimneys':'salt'):roll<.5?'river':'spire');
   const index=templates.findIndex(d=>d.kind===type);
   provinces.set(key,index);
@@ -168,6 +171,7 @@ export function districtHeight(x:number,z:number,base:number){
     case 'hollow': h=hollowHeight(dx,dz,phase);break;
     case 'glacial':
     case 'tussock': h=alpineHeight(dx,dz,phase,zone.kind==='glacial');break;
+    case 'lagoon': h=lagoonBed(dx,dz,phase);break;
     case 'cove': {
       // Broken horseshoe with a narrow northern escape and a wide sea gate.
       const ridge=Math.abs(r-567-39*wave-23*Math.sin(dx/51+phase));

@@ -1,3 +1,4 @@
+import { clearRoots } from './tidewater';
 import { clearWindows } from './sandstone';
 import { hasArches, passArch } from './coasts';
 import { moveCaldera } from './craterFlight';
@@ -131,5 +132,6 @@ export function skirtIslands(s: {x: number; y: number; z: number}, dx: number, d
   if(s.z< -1550 && s.z> -2048 && Math.abs(s.x)<95 && dz<0 && s.y<365 && dy>=0)
     dy+=Math.min(365-s.y,-dz*0.33)*(1-Math.abs(s.x)/95);
   guideCave(s, dx, dy, dz);
+  if(district?.zone.kind==='lagoon')clearRoots(s,district.zone,12);
   if(district?.zone.kind==='windows')clearWindows(s,district.zone,13);
 }

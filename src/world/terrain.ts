@@ -1,3 +1,4 @@
+import { nestFloor } from './nestSites';
 import { brook, footbridges } from './highCountry';
 import { villageFloor } from './terraces';
 import { marineSite, seaCell } from './marineSites';
@@ -195,6 +196,7 @@ export function canopyAt(x: number, z: number, h: number): number {
 export function flightFloor(x: number, z: number): number {
   const track=nearestRail(x,z);
   let floor=rockFloor(x,z,Math.max(surfaceFloor(x,z),(track.height+18)*smoothstep(105,32,track.distance),12*smoothstep(55,15,roadDistance(x,z))));
+  floor=nestFloor(x,z,floor);
   // Village huts already lie inside the village roof clearance.
   const hut=meadowFarmAt(Math.floor(x/256),Math.floor(z/256))?.hut;
   if(hut){
@@ -202,6 +204,10 @@ export function flightFloor(x: number, z: number): number {
     floor+=Math.max(0,hut.y+10-floor)*smoothstep(45,12,d);
   }
   const district=districtAt(x,z);
+  if(district?.zone.kind==='lagoon'){
+    // Leave room for the outriggers' sails and the low landing stages.
+    floor=Math.max(floor,20*smoothstep(834,615,Math.abs(district.dz))*smoothstep(357,282,Math.abs(district.dx)));
+  }
   if(district?.zone.kind==='hollow'){
     for(const z of footbridges){
       const distance=Math.abs(district.dz-z);

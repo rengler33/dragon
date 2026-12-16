@@ -21,6 +21,7 @@ import { roster } from './game/roster';
 import { Dragon } from './game/dragon';
 import { createFlightState, FLIGHT, stepFlight } from './game/flight';
 import { Input } from './game/input';
+import { DragonNests } from './world/dragonNests';
 import { Minimap } from './game/minimap';
 import { ChunkManager, VIEW_DISTANCE } from './world/chunks';
 import { flightFloor, groundAt } from './world/terrain';
@@ -92,6 +93,8 @@ sky.renderOrder = -10;
 sky.frustumCulled = false;
 scene.add(sky);
 
+const nests=new DragonNests();
+scene.add(nests.group);
 const chunks = new ChunkManager();
 const marine=new MarineLife();
 scene.add(marine.group);
@@ -105,7 +108,7 @@ const polarSea=new THREE.Color(0x285c92);
 const waters={aurora:new THREE.Color(0x182e58),falls:new THREE.Color(0x258d94),
   hollow:new THREE.Color(0x409d8a),tussock:new THREE.Color(0x50b5c5),glacial:new THREE.Color(0x1595ad),
   paddies:new THREE.Color(0x639c86),geysers:new THREE.Color(0x0563b4),reef:new THREE.Color(0x05b6cf),
-  dunes:new THREE.Color(0x06b6c7),windows:ocean,icefall:new THREE.Color(0x27749b),baobabs:ocean,flamingos:new THREE.Color(0x4ea5ae),redwoods:new THREE.Color(0x227879),pillars:new THREE.Color(0x218681),basalt:new THREE.Color(0x1e6380),socotra:new THREE.Color(0x18b8c7),springs:ocean,grove:ocean,cove:new THREE.Color(0x08a8ac),bay:new THREE.Color(0x118f99),caldera:new THREE.Color(0x21bcb5),forge:ocean,fjord:new THREE.Color(0x257f9e),river:new THREE.Color(0x359d98),marsh:new THREE.Color(0x33756c),surf:new THREE.Color(0x175da4),salt:new THREE.Color(0xeb83a0),spire:ocean,chimneys:ocean};
+  dunes:new THREE.Color(0x06b6c7),windows:ocean,icefall:new THREE.Color(0x27749b),baobabs:ocean,flamingos:new THREE.Color(0x4ea5ae),redwoods:new THREE.Color(0x227879),pillars:new THREE.Color(0x218681),basalt:new THREE.Color(0x1e6380),socotra:new THREE.Color(0x18b8c7),springs:ocean,grove:ocean,lagoon:new THREE.Color(0x0ebac4),cove:new THREE.Color(0x08a8ac),bay:new THREE.Color(0x118f99),caldera:new THREE.Color(0x21bcb5),forge:ocean,fjord:new THREE.Color(0x257f9e),river:new THREE.Color(0x359d98),marsh:new THREE.Color(0x33756c),surf:new THREE.Color(0x175da4),salt:new THREE.Color(0xeb83a0),spire:ocean,chimneys:ocean};
 const transport=new Transport();
 scene.add(transport.group);
 scene.add(chunks.group, flocks.group, flyby.group, magic.group);
@@ -207,6 +210,7 @@ function frame(now: number): void {
   chunks.update(state.x, state.z, 4);
   worldTime += dt;
   chunks.animate(worldTime);
+  nests.update(state.x,state.y,state.z,worldTime);
   marine.update(state.x,state.z,worldTime);
   flocks.update(state.x,state.z,worldTime);
   flyby.update(dt,state,dragon.breed);
@@ -231,7 +235,7 @@ function frame(now: number): void {
 
 
   renderer.render(scene, camera);
-  minimap.update(state.x, state.z, state.yaw);
+  minimap.update(state.x, state.z, state.yaw, nests.hints);
 
   if (hud && dt > 0) {
     fps += (1 / dt - fps) * 0.05;
