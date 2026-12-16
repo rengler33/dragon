@@ -43,6 +43,14 @@ describe('controls', () => {
     expect(Math.abs(s.yaw - yaw)).toBeLessThan(0.001);
   });
 
+  it('cruises at 60 metres per second without input', () => {
+    const s = createFlightState(0, 200, 0);
+    for (let i = 0; i < 60; i++) stepFlight(s, HANDS_OFF, 1 / 60, flat);
+    expect(s.z).toBeCloseTo(-60);
+    expect(FLIGHT.boostSpeed).toBeGreaterThan(s.speed);
+    expect(FLIGHT.travelSpeed).toBe(150);
+  });
+
   it('boost flies faster', () => {
     const s = createFlightState(0, 200, 0);
     fly(s, { steerX: 0, steerY: 0, boost: 1 }, 5);
@@ -128,7 +136,7 @@ describe('cannot fail', () => {
           s.y > Math.max(FLIGHT.ceiling, ground + 150) + 1e-6 && 'above ceiling',
           Math.abs(s.pitch) > FLIGHT.assistMaxPitch + 1e-6 && 'pitch out of range',
           Math.abs(s.roll) > FLIGHT.maxRoll + 1e-6 && 'roll out of range',
-          !(s.speed > 15 && s.speed < 70) && 'speed out of range',
+          !(s.speed >= FLIGHT.cruiseSpeed - FLIGHT.pitchSpeedGain && s.speed <= FLIGHT.boostSpeed + FLIGHT.pitchSpeedGain) && 'speed out of range',
         ].filter(Boolean);
         if (broken.length && violations.length < 5) {
           violations.push(`seed ${seed} t=${t.toFixed(2)}s: ${broken.join(', ')} ${JSON.stringify(s)}`);

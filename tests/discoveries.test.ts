@@ -6,15 +6,16 @@ import { flightFloor, forestAt, heightAt, villageAt } from '../src/world/terrain
 
 it('flies from the normal start through both mouths without steering', () => {
   const s = createFlightState(0,heightAt(0,375)+135,375);
-  let inside = 0;
+  let distanceInside = 0;
   for (let k=0;k<4200;k++) {
+    const before = s.z;
     stepFlight(s,{steerX:0,steerY:0,boost:0},1/60,flightFloor,skirtIslands);
     if (Math.abs(s.z-FIRST_CAVE.z)<TUNNEL.halfLength) {
-      inside++;
+      distanceInside += before - s.z;
       expect(Math.hypot(s.x,s.y-FIRST_CAVE.y)).toBeLessThan(40);
     }
   }
-  expect(inside).toBeGreaterThan(500);
+  expect(distanceInside).toBeGreaterThan(2 * TUNNEL.halfLength - 2);
   expect(s.z).toBeLessThan(FIRST_CAVE.z-180);
 });
 

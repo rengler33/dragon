@@ -35,8 +35,8 @@ export interface FlightState {
 }
 
 export const FLIGHT = {
-  cruiseSpeed: 30,
-  boostSpeed: 55,
+  cruiseSpeed: 60,
+  boostSpeed: 85,
   travelSpeed: 150,
   /** Speed gained in a full dive and lost in a full climb. */
   pitchSpeedGain: 8,
@@ -53,7 +53,8 @@ export const FLIGHT = {
   ceilingBand: 100,
   /** Seconds ahead that the assist looks for terrain. */
   lookAhead: [0.4, 0.8, 1.5, 2.5, 3.5],
-  /** Extra, more distant looks used above boost speed, when the usual ones are only a second away. */
+  /** Cap near sample spacing independently of the throttle settings. */
+  nearSampleSpeed: 55,
   farLookAhead: [1.6, 2.3, 3.1],
   yawResponse: 4,
   pitchResponse: 3,
@@ -142,19 +143,19 @@ function substep(s: FlightState, input: FlightInput, dt: number, groundAt: Groun
   // the skim height. If the player asks for less than that, the assist wins.
   const horizontalSpeed = Math.max(s.speed * Math.cos(s.pitch), 5);
   let neededPitch = -FLIGHT.assistMaxPitch;
-  // Above boost speed the dragon covers real ground while it is still pitching
+  // At higher speeds the dragon covers real ground while it is still pitching
   // up, so aim to be at height that much sooner.
-  const lag = Math.max(0, horizontalSpeed - FLIGHT.boostSpeed) * 0.3;
+  const lag = Math.max(0, horizontalSpeed - FLIGHT.nearSampleSpeed) * 0.3;
   const look = (d: number) => {
     const g = groundAt(s.x + dirX * d, s.z + dirZ * d);
     const needed = Math.atan2(g + FLIGHT.skimHeight - s.y, Math.max(d - lag, d * 0.5));
     if (needed > neededPitch) neededPitch = needed;
   };
   // Preserve close samples during fast travel so narrow ridges are visible.
-  for (const t of FLIGHT.lookAhead) look(Math.min(horizontalSpeed, FLIGHT.boostSpeed) * t);
+  for (const t of FLIGHT.lookAhead) look(Math.min(horizontalSpeed, FLIGHT.nearSampleSpeed) * t);
   // Fast travel covers those samples in about a second: too late to climb a
   // mountainside or a canyon wall. Start that climb from further out.
-  if (horizontalSpeed > FLIGHT.boostSpeed) for (const t of FLIGHT.farLookAhead) look(horizontalSpeed * t);
+  if (horizontalSpeed > FLIGHT.nearSampleSpeed) for (const t of FLIGHT.farLookAhead) look(horizontalSpeed * t);
   if (neededPitch > FLIGHT.assistMaxPitch) neededPitch = FLIGHT.assistMaxPitch;
   let pitchRate: number = FLIGHT.pitchResponse;
   if (targetPitch < neededPitch) {

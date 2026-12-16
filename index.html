@@ -72,6 +72,20 @@
       #dots { position: absolute; bottom: 5%; width: 100%; display: flex; justify-content: center; gap: min(1vw, 10px); }
       #dots i { border-radius: 50%; width: min(3vw, 14px); aspect-ratio: 1; }
       #dots .active { outline: 3px solid white; transform: scale(1.35); }
+      #version {
+        position: absolute;
+        right: max(12px, env(safe-area-inset-right));
+        bottom: max(8px, env(safe-area-inset-bottom));
+        padding: 3px 7px;
+        border-radius: 6px;
+        background: #103855ad;
+        color: white;
+        font: 12px/1.3 system-ui, sans-serif;
+        pointer-events: none;
+      }
+      @media (max-width: 640px) {
+        #dots { bottom: max(5%, calc(32px + env(safe-area-inset-bottom))); }
+      }
       #jump {
         right: max(18px, env(safe-area-inset-right)); top: max(16px, env(safe-area-inset-top));
         border-radius: 28px; width: auto; height: 52px; padding: 0 18px;
@@ -129,6 +143,7 @@
       <button id="fly" aria-label="Fly this dragon">✓</button>
       <button id="next" data-step="1" aria-label="Next dragon">›</button>
       <div id="dots"></div>
+      <small id="version">__GAME_VERSION__</small>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
