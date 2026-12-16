@@ -1,3 +1,4 @@
+import { expeditions, parkHeight, headBed, waterLevel } from './expeditions';
 import { lagoonBed } from './tidewater';
 import { alpineHeight, hollowHeight } from './highCountry';
 import { fallsLip, mineralRadius, reefBed, riceLevel } from './naturalSites';
@@ -45,7 +46,7 @@ const originalReserves=[
   {kind:'geysers',x:4000,z:-32000,sky:0xa1d3ee,ground:[.7,.59,.42]},
   {kind:'reef',x:20000,z:32000,sky:0x87d7f4,ground:[.76,.66,.39]},
 ] as const;
-const reserves=[...originalReserves,...highCountry];
+const reserves=[...originalReserves,...highCountry,...expeditions];
 export const isReserve=(zone:District)=>reserves.some(d=>d.kind===zone.kind);
 const cove={kind:'cove',x:-12000,z:32000,sky:0x88d8ed,ground:[.87,.68,.36]} as const;
 const lagoon={kind:'lagoon',x:-28000,z:32000,sky:0x8cdbe8,ground:[.95,.83,.58]} as const;
@@ -97,7 +98,7 @@ function provincialIndex(i:number,j:number){
   const offshore=shoreDistance(x,z)<0;
   const reserve=!offshore && hash01(i,j,WORLD_SEED+1128)<.46;
   // Give the new valleys their own roll so other reserve types keep their locations.
-  const pool=hash01(i,j,WORLD_SEED+2094)<.17?highCountry:originalReserves;
+  const pool=hash01(i,j,WORLD_SEED+5137)<.31?expeditions:hash01(i,j,WORLD_SEED+2094)<.17?highCountry:originalReserves;
   const coast=climate<0 && roll<.26?'cove':climate<0 && roll<.45?'lagoon':'bay';
   const type=named?.kind ?? (reserve
     ? pool[Math.floor(roll*pool.length)].kind
@@ -168,6 +169,9 @@ export function districtHeight(x:number,z:number,base:number){
   const wave=Math.sin(u/78+Math.cos(v/96))*Math.cos(v/112);
   let h:number;
   switch(zone.kind){
+    case 'torrent': case 'karstlakes': case 'fuji': case 'mars':
+    case 'moonwood': case 'sonora': case 'beehives': case 'vlei':
+      h=parkHeight(zone.kind,dx,dz,phase);break;
     case 'hollow': h=hollowHeight(dx,dz,phase);break;
     case 'glacial':
     case 'tussock': h=alpineHeight(dx,dz,phase,zone.kind==='glacial');break;
@@ -199,6 +203,8 @@ export function districtHeight(x:number,z:number,base:number){
       const gorge=smoothstep(115,212,Math.abs(dx+54*Math.sin(dz/83)))*smoothstep(135,299,dz);
       h=-24+cliff*193+(1-cliff)*gorge*(137+41*wave)+banks*(51+wave*42)
         +cliff*smoothstep(-510,-730,dz)*(42+23*wave);
+      const source=waterLevel('falls',dx,dz,phase)+headBed('falls',dx,dz,phase);
+      h+=(source-h)*smoothstep(-84,-206,dz);
       break;
     }
     case 'paddies': {

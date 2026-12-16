@@ -12,7 +12,8 @@ import { mapFeatures, MAP_TILE } from '../src/world/mapTile';
 
 const places=['Redwood Creek','Sky Pillars','Pearl Springs','Basalt Sound','Dragon Isle',
   'Moon Dunes','Sunset Arches','Blue Glacier','Baobab Lane','Flamingo Lake',
-  'Aurora River','Thunder Falls','Golden Steps','Prism Basin','Heart Reef','Bramble Hollow','Golden Tor','Silverwater'];
+  'Aurora River','Thunder Falls','Golden Steps','Prism Basin','Heart Reef','Bramble Hollow','Golden Tor','Silverwater',
+  'Crown of Falls','Jade Staircase','Petal Peak','Ghost Pan','Tiger Gorge','Cactus Sunset','Red Planet','Moonveil Forest'];
 it.each(places)('gives %s a mapped, unobstructed route at full speed',name=>{
   const state=arrive(destinations.find(d=>d.name===name)!);
   const zone=nearestProvince(state.x,state.z)!;
@@ -25,13 +26,20 @@ it.each(places)('gives %s a mapped, unobstructed route at full speed',name=>{
     site.group.updateMatrixWorld(true);
     const solid=site.group.children.filter(m=>m instanceof Mesh && !m.material.transparent);
     expect(solid.length).toBeGreaterThan(0);
-    for(const x of [-27,0,27]){
+    // A horizontal ray would hit the elevated river upstream. Test the
+    // wings along the actual climb instead for sites with raised water.
+    const climb=['falls','torrent','karstlakes'].includes(zone.kind);
+    if(!climb)for(const x of [-27,0,27]){
       const ray=new Raycaster(new Vector3(x,state.y,state.z-zone.z),new Vector3(0,0,-1),0,1470);
       expect(ray.intersectObjects(solid)).toHaveLength(0);
     }
     for(let k=0;k<900 && state.z>zone.z-700;k++){
       stepFlight(state,{steerX:0,steerY:0,boost:1,fastTravel:true},1/60,flightFloor,skirtIslands);
-      if(state.scraping)throw Error('Blocked approach');
+      if(state.scraping)throw Error('Blocked approach at '+(state.z-zone.z));
+      if(climb && k%12===0)for(const x of [-27,0,27]){
+        const ray=new Raycaster(new Vector3(x,state.y,state.z-zone.z),new Vector3(0,1,0),0,900);
+        expect(ray.intersectObjects(solid)).toHaveLength(0);
+      }
     }
     expect(state.z).toBeLessThanOrEqual(zone.z-700);
     expect(state.x).toBeCloseTo(zone.x);

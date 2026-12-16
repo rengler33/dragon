@@ -6,7 +6,8 @@ import { caveAt,caveDepth } from './discoveries';
 import { islandsAt } from './islands';
 import { landmarkAt } from './landmarks';
 import { hash01 } from './noise';
-import { heightAt, WORLD_SEED } from './terrain';
+import { riverSegment } from './relief';
+import { heightAt, land, WORLD_SEED } from './terrain';
 import { detailTexture } from './terrainMaterial';
 
 /**
@@ -74,6 +75,44 @@ export function cascadeCourse(x: number, z: number): Point[] {
   return course;
 }
 
+// Where a carved river tapers into dry ground, trace back up the slope.
+// A lower spring is enough if the climb ends on a bench. Never continue
+// over a divide, and send the finished course downhill to the wet channel.
+export function headwaters(cx:number,cz:number){
+  const streams:Point[][]=[];
+  for(let a=0;a<CHUNK_SIZE;a+=64)for(let b=0;b<CHUNK_SIZE;b+=64){
+    const ends=riverSegment(cx*CHUNK_SIZE+a,cz*CHUNK_SIZE+b);
+    if(!ends)continue;
+    let [wet,dry]=ends;
+    if(heightAt(wet.x,wet.z)>0)[wet,dry]=[dry,wet];
+    if(heightAt(wet.x,wet.z)>0 || land.cut<1 || heightAt(dry.x,dry.z)<=0)continue;
+    if(districtAt(wet.x,wet.z))continue;
+    let angle=Math.atan2(dry.z-wet.z,dry.x-wet.x);
+    for(let k=0;k<6;k++){
+      const mid={x:(wet.x+dry.x)/2,z:(wet.z+dry.z)/2};
+      if(meshHeight(mid.x,mid.z)>0)dry=mid;
+      else wet=mid;
+    }
+    const course:Point[]=[{...wet,y:0}];
+    for(let k=0;k<112;k++){
+      const last=course[course.length-1];
+      let next:Point|undefined,best=-Infinity,heading=angle;
+      for(const delta of [0,.39,-.39,.78,-.78]){
+        const x=last.x+STEP*Math.cos(angle+delta),z=last.z+STEP*Math.sin(angle+delta);
+        const y=meshHeight(x,z);
+        const score=y-last.y-Math.abs(delta)*.65;
+        if(y<=last.y+.006 || score<=best)continue;
+        best=score;heading=angle+delta;next={x,y,z};
+      }
+      if(!next||districtAt(next.x,next.z))break;
+      course.push(next);
+      angle=heading;
+    }
+    if(course.length>=8 && course[course.length-1].y>4)streams.push(course.reverse());
+  }
+  return streams;
+}
+
 class Ribbons {
   positions: number[] = [];
   uvs: number[] = [];
@@ -128,6 +167,10 @@ function cascade(r: Ribbons, site: { x: number; z: number; seed: number }, ox: n
   const course = cascadeCourse(site.x, site.z);
   if (course.length < 5 || course[0].y - course[course.length - 1].y < 12) return;
   const width = 7 + 5 * hash01(site.seed, 1, WORLD_SEED + 78);
+  drawStream(r,course,ox,oz,width);
+}
+
+function drawStream(r:Ribbons,course:Point[],ox:number,oz:number,width:number,source=false){
   let last = -1, travelled = 0;
   for (let k = 0; k < course.length; k++) {
     const p = course[k], before = course[Math.max(0, k - 1)], after = course[Math.min(course.length - 1, k + 1)];
@@ -136,13 +179,14 @@ function cascade(r: Ribbons, site: { x: number; z: number; seed: number }, ox: n
     if (k) travelled += Math.hypot(p.x - before.x, p.y - before.y, p.z - before.z);
     // The stream widens on the way down and spreads out where it lands.
     const end = course.length - 1 - k;
-    const half = width / 2 * (1 + 0.5 * k / course.length) * (end < 4 ? 2.1 - 0.275 * end : 1);
+    const half = source ? width*(.14+.61*k/course.length)+2*Math.max(0,1-k/4)
+      : width / 2 * (1 + 0.5 * k / course.length) * (end < 4 ? 2.1 - 0.275 * end : 1);
     const points: Point[] = [];
     for (let a = -1; a <= 1; a++) {
       const px = p.x - dz / run * half * a, pz = p.z + dx / run * half * a;
       points.push({ x: px - ox, y: Math.max(meshHeight(px, pz), 0) + 0.55 + 0.9 * steep * (1 - a * a), z: pz - oz });
     }
-    const row = r.row(points, travelled, Math.min(1, k / 2, end / 3), 0.25 + 0.75 * steep);
+    const row = r.row(points, travelled, Math.min(1, k / 2, source ? 1 : end / 3), 0.25 + 0.75 * steep);
     if (last >= 0) r.join(last, row, 3);
     last = row;
   }
@@ -152,6 +196,7 @@ export function waterfallGeometry(cx: number, cz: number): THREE.BufferGeometry 
   const x = cx * CHUNK_SIZE, z = cz * CHUNK_SIZE;
   const owns = (p: { x: number; z: number }) => Math.floor(p.x / CHUNK_SIZE) === cx && Math.floor(p.z / CHUNK_SIZE) === cz;
   const ribbons = new Ribbons();
+  for(const course of headwaters(cx,cz))drawStream(ribbons,course,x,z,13,true);
   // Feed cascades from the actual valley slopes. Each source belongs to
   // one chunk, even if the water flows across several chunk boundaries.
   const zone=districtAt(x+CHUNK_SIZE/2,z+CHUNK_SIZE/2)?.zone;

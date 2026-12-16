@@ -61,7 +61,7 @@ const sky = new THREE.Mesh(
     depthWrite: false,
     depthTest: false,
     fog: false,
-    uniforms: { night:{value:0}, horizon: { value: HORIZON }, zenith: { value: ZENITH } },
+    uniforms: { moon:{value:0}, night:{value:0}, horizon: { value: HORIZON }, zenith: { value: ZENITH } },
     vertexShader: /* glsl */ `
       varying vec3 direction;
       void main() {
@@ -72,6 +72,7 @@ const sky = new THREE.Mesh(
       uniform vec3 horizon;
       uniform vec3 zenith;
       varying vec3 direction;
+      uniform float moon;
       uniform float night;
       void main() {
         vec3 dir=normalize(direction);
@@ -82,6 +83,11 @@ const sky = new THREE.Mesh(
           float star=fract(sin(dot(floor(uv),vec2(41.51,17.87)))*14672.);
           float spot=length(fract(uv)-.5);
           color+=night*smoothstep(.0,.13,dir.y)*step(.951,star)*(1.-smoothstep(.02,.19,spot));
+        }
+        if(moon>0.){
+          float d=distance(dir,normalize(vec3(.018,.102,-1.)));
+          color+=moon*vec3(.21,.48,.95)*exp(-8.*d);
+          color+=moon*vec3(.82,.95,1.)*(1.-smoothstep(.092,.095,d));
         }
         gl_FragColor = vec4(color, 1.0);
         #include <colorspace_fragment>
@@ -105,7 +111,8 @@ const sanctuaries=new Sanctuaries();
 scene.add(sanctuaries.group);
 const ocean=new THREE.Color(0x3f9fd8);
 const polarSea=new THREE.Color(0x285c92);
-const waters={aurora:new THREE.Color(0x182e58),falls:new THREE.Color(0x258d94),
+const waters={torrent:new THREE.Color(0x157f90),karstlakes:new THREE.Color(0x08abab),
+  fuji:new THREE.Color(0x34719a),mars:ocean,beehives:ocean,sonora:ocean,vlei:ocean,moonwood:new THREE.Color(0x137abb),aurora:new THREE.Color(0x182e58),falls:new THREE.Color(0x258d94),
   hollow:new THREE.Color(0x409d8a),tussock:new THREE.Color(0x50b5c5),glacial:new THREE.Color(0x1595ad),
   paddies:new THREE.Color(0x639c86),geysers:new THREE.Color(0x0563b4),reef:new THREE.Color(0x05b6cf),
   dunes:new THREE.Color(0x06b6c7),windows:ocean,icefall:new THREE.Color(0x27749b),baobabs:ocean,flamingos:new THREE.Color(0x4ea5ae),redwoods:new THREE.Color(0x227879),pillars:new THREE.Color(0x218681),basalt:new THREE.Color(0x1e6380),socotra:new THREE.Color(0x18b8c7),springs:ocean,grove:ocean,lagoon:new THREE.Color(0x0ebac4),cove:new THREE.Color(0x08a8ac),bay:new THREE.Color(0x118f99),caldera:new THREE.Color(0x21bcb5),forge:ocean,fjord:new THREE.Color(0x257f9e),river:new THREE.Color(0x359d98),marsh:new THREE.Color(0x33756c),surf:new THREE.Color(0x175da4),salt:new THREE.Color(0xeb83a0),spire:ocean,chimneys:ocean};
@@ -202,7 +209,8 @@ function frame(now: number): void {
   const family = dragon.breed.family;
   const district=districtAt(state.x,state.z);
   const overlook=district?.zone.kind==='reef'
-    ? .85*district.weight*THREE.MathUtils.smoothstep(state.y,90,380) : 0;
+    ? .85*district.weight*THREE.MathUtils.smoothstep(state.y,90,380)
+    : district?.zone.kind==='mars' ? .60*district.weight*THREE.MathUtils.smoothstep(state.y,165,390) : 0;
   chase.update(dt, state, flightFloor, family === 'river' ? 9 : family === 'wyvern' ? 4 : 2, overlook);
   keepCameraClear(camera.position,state);
   avoidAirship(camera.position,worldTime+dt,0);
@@ -217,7 +225,9 @@ function frame(now: number): void {
   magic.update(dt,worldTime,state);
   transport.update(state.x,state.z,worldTime);
   sanctuaries.update(state.x,state.z,worldTime);
-  const night=district?.zone.kind==='aurora'?district.weight:0;
+  const moon=district?.zone.kind==='moonwood'?district.weight:0;
+  sky.material.uniforms.moon.value=moon;
+  const night=district?.zone.kind==='aurora'?district.weight:moon;
   sky.material.uniforms.night.value=night;
   sun.intensity=2.2-1.98*night;
   fill.intensity=1.5-.83*night;

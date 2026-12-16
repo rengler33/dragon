@@ -91,7 +91,8 @@ export class Weather {
       const color=style==='ice'||style==='glacier'?polar:new T.Color(d.zone.sky);
       this.horizon.lerp(color,d.weight);
       this.zenith.lerp(color,d.weight*0.54);
-      if(d.zone.kind==='aurora')this.zenith.lerp(new T.Color(0x040620),d.weight);
+      if(d.zone.kind==='mars')this.zenith.lerp(new T.Color(0xb76a4a),d.weight);
+      if(d.zone.kind==='aurora'||d.zone.kind==='moonwood')this.zenith.lerp(new T.Color(0x040620),d.weight);
     }
     const underground=d?.zone.kind==='forge' && inHalls(camera.position);
     const shade=underground?smoothstep(portal,portal-120,Math.abs(d.dz)):0;
@@ -106,7 +107,7 @@ export class Weather {
     const underArch=d?.zone.kind==='caldera' && d.dz>lakeEnd && d.dz<mouth && y<roof(d.dx,d.dz);
     const seaCave=(d?.zone.kind==='cove' || (d?.zone.kind==='bay' && hasArches(d.zone))) && seaArches(d.zone).some(a=>
       Math.abs(d.dz-a.z)<(a.x===0?62:130) && y<archRoof(d.dx-a.x,d.dz-a.z));
-    this.precipitation.visible = strength>0 && !underground && !underArch && !seaCave;
+    this.precipitation.visible = d?.zone.kind!=='mars' && d?.zone.kind!=='moonwood' && d?.zone.kind!=='vlei' && d?.zone.kind!=='sonora' && strength>0 && !underground && !underArch && !seaCave;
     if (!this.precipitation.visible) return;
     const u = this.precipitation.material.uniforms;
     this.precipitation.position.copy(camera.position);

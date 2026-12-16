@@ -1,3 +1,5 @@
+import { luminousBark, moonFlowers } from './moonveil';
+import { parkModels } from './parkScenery';
 import { countryModels, countryEffects } from './countryScenery';
 import { wildModels,wildEffects } from './wildScenery';
 import { forestLight } from './fireflyWood';
@@ -219,6 +221,8 @@ function baths(group:T.Group,zone:District,water:T.ShaderMaterial){
 
 export function natureReserve(group:T.Group,zone:District){
   const items=layout(zone);
+  const luminous=zone.kind==='moonwood'?luminousBark():undefined;
+  const flowers=luminous?moonFlowers(group,zone.seed):undefined;
   const rand=(i:number,k:number)=>hash01(i,k,zone.seed);
   const pose=new T.Object3D();
   function instances(geometry:T.BufferGeometry,points:typeof items){
@@ -232,7 +236,7 @@ export function natureReserve(group:T.Group,zone:District){
     for(const section of bins.values())scatter(geometry,section);
   }
   function scatter(geometry:T.BufferGeometry,points:typeof items){
-    const mesh=new T.InstancedMesh(geometry,mat,points.length);
+    const mesh=new T.InstancedMesh(geometry,luminous??mat,points.length);
     points.forEach(({x,y,z,yaw,scale,height},i)=>{
       pose.position.set(x,y,z);
       pose.rotation.y=yaw;
@@ -256,7 +260,7 @@ export function natureReserve(group:T.Group,zone:District){
     water.uniforms.tint.value.setHex(0x12a7db);
     group.add(new T.Mesh(baths(group,zone,water),mat));
   }else{
-    const draw={redwoods:redwood,pillars:pillar,basalt:columns,socotra:umbrella,...landscapeModels,...wildModels,...countryModels};
+    const draw={redwoods:redwood,pillars:pillar,basalt:columns,socotra:umbrella,...landscapeModels,...wildModels,...countryModels,...parkModels};
     if(!(zone.kind in draw))throw new Error('Missing reserve model');
     const model=draw[zone.kind as keyof typeof draw];
     for(const i of new Set(items.map(p=>p.variant))){
@@ -285,10 +289,13 @@ export function natureReserve(group:T.Group,zone:District){
     instances(b.build()!,plants);
   }
   return {group,update(t:number){
+    flowers?.update(t);
     wild.update(t);
     effects?.(t);
     if(water)water.uniforms.clock.value=t;
   },dispose(){
+    flowers?.dispose();
+    luminous?.dispose();
     wild.dispose();
     light?.material.dispose();
     water?.dispose();

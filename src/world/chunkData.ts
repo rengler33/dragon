@@ -1,3 +1,4 @@
+import { pan } from './expeditions';
 import { braid, brook } from './highCountry';
 import { mineralRadius, riceLevel, riceCrop } from './naturalSites';
 import { coast } from './coasts';
@@ -213,6 +214,29 @@ export function terrainColor(wx: number, wz: number, h: number, ny: number, shap
     const {zone,weight}=district;
     c=mix(c,mix(zone.ground,[0.05,0.04,0.08],tint*0.35),weight);
     const {dx,dz}=district;
+    if(zone.kind==='mars'){
+      const dust=simplex2(dx/62,dz/47,752);
+      const ripples=Math.sin(dx*.43+dz*.17+4*dust);
+      c=mix(c,mix([.24,.045,.022],[.9,.366,.128],clamp01(.36+.29*dust+.1*ripples+.22*tint-.36*steep)),weight);
+    }
+    if(zone.kind==='vlei'){
+      const dune=mix([.35,.048,.018],[1,.37,.059],clamp01(.41+.23*tint+.32*Math.sin(dx/68.5+1.24*Math.sin(dz/217+zone.phase))));
+      c=mix(c,mix([.99,.9,.72],dune,smoothstep(.78,.88,pan(dx,dz,zone.phase))),weight);
+    }
+    if(zone.kind==='beehives'){
+      const band=Math.sin(h*.24+.9*Math.sin(h*.37)+.5*simplex2(dx/32,dz/36,86));
+      const wall=mix([.079,.039,.031],[.93,.314,.057],smoothstep(-.33,.02,band));
+      c=mix(c,mix([.46,.232,.071],wall,smoothstep(43,62,h)),weight);
+    }
+    if(zone.kind==='fuji'){
+      const ash=mix([.11,.17,.086],[.13,.094,.125],smoothstep(63,219,h));
+      const streak=67*Math.sin(33*Math.atan2(dx+122,dz+480))+37*simplex2(dx/42,dz/52,18);
+      c=mix(c,mix(ash,[1,.954,.97],smoothstep(326,402,h+streak)),weight);
+    }
+    if(zone.kind==='sonora')c=mix(c,mix([.79,.438,.18],[.25,.083,.051],clamp01(.41*steep+.6*tint)),weight);
+    if(zone.kind==='karstlakes'||zone.kind==='torrent'){
+      c=mix(c,mix([.087,.071,.062],[.067,.264,.057],smoothstep(.48,.91,ny)*(.61+.38*tint)),weight);
+    }
     if(zone.kind==='hollow'){
       const lane=Math.abs(Math.abs(dx-brook(dz))-56);
       const grass=mix([.069,.247,.021],[.43,.68,.087],.44+.26*simplex2(dx/75,dz/95,33)+.32*tint);

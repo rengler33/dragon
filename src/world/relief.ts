@@ -249,3 +249,18 @@ export function softCap(h: number): number {
   const over = h - 760;
   return over <= 0 ? h : 760 + 300 * over / (300 + over);
 }
+
+// The zero contour of the same bilinear field used for carving. Intersect
+// cell edges once, so neighbouring chunks agree on the river centreline.
+export function riverSegment(x:number,z:number){
+  const corners=[[x,z],[x+64,z],[x+64,z+64],[x,z+64]];
+  const field=corners.map(([u,v])=>channel.at(u,v)[0]);
+  const ends=[];
+  for(let i=0;i<4;i++){
+    const j=(i+1)%4;
+    if((field[i]<0)===(field[j]<0))continue;
+    const t=field[i]/(field[i]-field[j]);
+    ends.push({x:corners[i][0]*(1-t)+corners[j][0]*t,z:corners[i][1]*(1-t)+corners[j][1]*t});
+  }
+  return ends.length===2?ends:undefined;
+}

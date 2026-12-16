@@ -1,3 +1,4 @@
+import { lakeAxis, lip, waterLevel } from './expeditions';
 import { layout } from './districtLayout';
 import * as T from 'three';
 import { surface } from '../game/dragonSurfaces';
@@ -77,14 +78,16 @@ export const wildModels={
 export function wildEffects(group:T.Group,zone:District,mat:T.Material){
   const clock={value:0};
   const materials:T.Material[]=[];
-  function shader(fragment:string,transparent=true){
+  function shader(fragment:string,transparent=true,flow=false){
     const m=new T.ShaderMaterial({
       side:T.DoubleSide,transparent,depthWrite:!transparent,fog:true,
       uniforms:{...T.UniformsUtils.clone(T.UniformsLib.fog),clock},
       vertexShader:`
         #include <fog_pars_vertex>
         varying vec2 st;
+        ${flow?'attribute vec3 color; varying vec3 flow;':''}
         void main(){
+          ${flow?'flow=color;':''}
           st=uv;
           vec4 mvPosition=modelViewMatrix*vec4(position,1.);
           gl_Position=projectionMatrix*mvPosition;
@@ -93,6 +96,7 @@ export function wildEffects(group:T.Group,zone:District,mat:T.Material){
       fragmentShader:`
         #include <fog_pars_fragment>
         varying vec2 st;
+        ${flow?'varying vec3 flow;':''}
         uniform float clock;
         void main(){
           ${fragment}
@@ -123,6 +127,21 @@ export function wildEffects(group:T.Group,zone:District,mat:T.Material){
     const geometry=grass.build();
     if(geometry)group.add(new T.Mesh(geometry,mat));
   }
+  if(zone.kind==='mars'){
+    // Wind lifts loose red dust into twisting, translucent columns.
+    const sand=shader(`
+      float eddy=st.x*6.283+8.*st.y-clock*1.8;
+      float strand=.55+.18*sin(eddy*3.)+.12*sin(eddy*7.+st.y*14.)+.07*cos(eddy*12.);
+      gl_FragColor=vec4(1.,.52,.21,strand*.39*sin(3.14159*st.y));
+    `);
+    for(const [x,z] of [[-303,184],[440,-229],[-548,-397]]){
+      const spiral=surface(32,42,(u,v)=>{
+        const a=u*6.283,r=6+31*v*v+3*Math.sin(v*13);
+        return [x+45*v*v+13*Math.sin(v*8)+r*Math.sin(a),74+248*v,z+r*Math.cos(a)];
+      });
+      group.add(new T.Mesh(spiral,sand));
+    }
+  }
   if(zone.kind==='aurora'){
     const glow=shader(`
       float x=st.x*31.;
@@ -143,34 +162,51 @@ export function wildEffects(group:T.Group,zone:District,mat:T.Material){
       group.add(new T.Mesh(sheet,glow));
     }
   }
-  if(zone.kind==='falls'){
-    const water=shader(`
-      float x=st.x*140.;
-      x+=.3*sin(x*1.41)+.09*cos(x*7.13)+.09*sin(11.*st.y+clock);
-      float lane=sin(x*.76)+.64*cos(x*2.15)+.21*sin(x*3.17);
-      float y=st.y*6.-clock*1.3;
-      float white=.46+.22*sin(7.*x+.55*cos(y*3.))+.15*cos(x*2.+y)+.14*sin(19.*x-y);
-      white+=smoothstep(.68,.98,st.y)*.42+.26*lane;
-      white+=.17*cos(31.*st.y-clock*6.+sin(x*8.)+3.*lane);
-      vec3 color=mix(vec3(.11,.47,.54),vec3(.94,1.,1.),clamp(white,0.,1.));
-      gl_FragColor=vec4(color,1.);
-    `,false);
-    const chute=surface(384,24,(u,v)=>{
-      const x=(u-.5)*1090;
-      return [x,174-182*v*v,fallsLip(x,zone.phase)-16+53*v+6*v*Math.sin(86*u)];
-    });
-    group.add(new T.Mesh(chute,water));
-    const river=surface(256,12,(u,v)=>{
-      const x=(u-.5)*1090;
-      return [x,174,fallsLip(x,zone.phase)-16-729*v];
+  if(zone.kind==='torrent'||zone.kind==='karstlakes'||zone.kind==='falls'){
+    const kind=zone.kind, lakes=kind==='karstlakes',big=kind==='torrent';
+    // The submerged parts of the sheet are hidden by the terrain. Sample
+    // densely at each lip so a sheer fall stays attached to its river.
+    const stream=surface(lakes?114:384,lakes?410:122,(u,v,c)=>{
+      const x=(u-.5)*(lakes?732:big?1590:1090);
+      const edge=big?lip(x,zone.phase):fallsLip(x,zone.phase);
+      const z=lakes?-835+1398*v:v<.5?-836+(edge+816)*v*2
+        :edge-20+(v-.5)*(big?164:118);
+      const h=waterLevel(kind,x,z,zone.phase);
+      const drop=h-waterLevel(kind,x,z+4,zone.phase);
+      c.setRGB(T.MathUtils.smoothstep(drop,1.05,4.3),h,z);
+      return [x,h,z];
     });
     const current=shader(`
-      float a=st.y*192.+clock*3.;
-      float ripple=sin(a+2.*cos(st.x*116.+a*.2))*.5+.5;
-      vec3 water=mix(vec3(.027,.23,.24),vec3(.23,.64,.61),ripple*.25);
-      gl_FragColor=vec4(mix(water,vec3(.78,.96,1.),(1.-smoothstep(.0,.12,st.y))*(.4+.35*ripple)),1.);
-    `,false);
-    group.add(new T.Mesh(river,current));
+      float x=st.x*167.;
+      float f=flow.x;
+      float a=flow.z*.11-flow.y*.105-clock*3.6;
+      x+=.4*sin(2.6*x)+.18*cos(x*7.)+.16*sin(a*.48);
+      float lane=.5+.24*sin(x*3.1)+.19*cos(x*6.31)+.09*sin(x*21.);
+      float foam=clamp(.11+lane*.89+.12*sin(a+lane*7.)+.1*cos(a*.51+x*13.)+.16*sin(x*16.-a*.26),0.,1.);
+      vec3 water=mix(vec3(.012,.24,.28),vec3(.093,.73,.59),.35+.055*sin(a+.91*sin(x*3.+a*.2)));
+      gl_FragColor=vec4(mix(water,vec3(.92,1.,1.),foam*f),1.);
+    `,false,true);
+    // The current emerges between boulders in a basin. Concentric ripples
+    // follow the same rising water surface, even on the sloped lake inlet.
+    const springX=lakes?lakeAxis(-748,zone.phase):59*Math.sin(-748/107+zone.phase);
+    const source=new Batch();
+    for(let i=0;i<17;i++){
+      const a=i*.21;
+      const x=springX+68*Math.cos(a),z=-743-46*Math.sin(a);
+      source.add(rock,i%2?0x506458:0x515763,x,waterLevel(kind,x,z,zone.phase)-2,z,15,10+i%5*3,17,a);
+    }
+    group.add(new T.Mesh(source.build()!,mat));
+    const pool=surface(48,16,(u,v)=>{
+      const x=springX+49*v*Math.cos(u*Math.PI*2),z=-742+46*v*Math.sin(u*Math.PI*2);
+      return [x,waterLevel(kind,x,z,zone.phase)+1.25,z];
+    });
+    group.add(new T.Mesh(pool,shader(`
+      float ripple=pow(.5+.5*cos(st.y*31.-clock*3.),6.);
+      gl_FragColor=vec4(.62,1.,.98,(1.-st.y)*(.42+.52*ripple));
+    `)));
+    group.add(new T.Mesh(stream,current));
+  }
+  if(zone.kind==='falls'){
     const bow=surface(112,12,(u,v)=>{
       const a=u*Math.PI,r=291+v*26;
       return [r*Math.cos(a),r*.72*Math.sin(a)-29,165];
@@ -180,12 +216,12 @@ export function wildEffects(group:T.Group,zone:District,mat:T.Material){
       gl_FragColor=vec4(rgb,.34*sin(st.y*3.14159)*smoothstep(.05,.23,min(st.x,1.-st.x)));
     `)));
   }
-  if(zone.kind==='falls'||zone.kind==='geysers'){
-    const falls=zone.kind==='falls',data:number[]=[];
-    for(let i=0;i<(falls?2400:3400);i++){
-      const x=(hash01(i,21,zone.seed)-.5)*1060;
+  if(zone.kind==='falls'||zone.kind==='torrent'||zone.kind==='geysers'){
+    const big=zone.kind==='torrent',falls=big||zone.kind==='falls',data:number[]=[];
+    for(let i=0;i<(big?4500:falls?2400:3400);i++){
+      const x=(hash01(i,21,zone.seed)-.5)*(big?1440:1060);
       const vent=basins[1+i%(basins.length-1)];
-      data.push(falls?x:vent.x,hash01(i,24,zone.seed),falls?fallsLip(x,zone.phase)+36:vent.z,
+      data.push(falls?x:vent.x,hash01(i,24,zone.seed),big?lip(x,zone.phase)+58:falls?fallsLip(x,zone.phase)+36:vent.z,
         hash01(i,25,zone.seed),hash01(i,16,zone.seed),i%(basins.length-1));
     }
     const geo=new T.BufferGeometry();
@@ -206,7 +242,7 @@ export function wildEffects(group:T.Group,zone:District,mat:T.Material){
             float u=fract(position.y+clock*.23);
             p.y=4.+u*(31.+randoms.y*90.);
             p.xz+=vec2(cos(a),sin(a))*(8.+u*66.);
-            alpha=(1.-u)*.39;
+            alpha=(1.-u)*.31;
             size=44.+94.*u;
           `:`
             float u=fract(position.y+clock*.32);

@@ -1,3 +1,4 @@
+import { waterLevel } from './expeditions';
 import { nestFloor } from './nestSites';
 import { brook, footbridges } from './highCountry';
 import { villageFloor } from './terraces';
@@ -213,6 +214,10 @@ export function flightFloor(x: number, z: number): number {
       const distance=Math.abs(district.dz-z);
       if(distance<91)floor=Math.max(floor,19*smoothstep(91,31,distance)*smoothstep(95,56,Math.abs(district.dx-brook(z))));
     }
+  }
+  if(district && (district.zone.kind==='torrent'||district.zone.kind==='karstlakes'||district.zone.kind==='falls')){
+    const {zone,dx,dz,weight}=district;
+    floor=Math.max(floor,weight*waterLevel(district.zone.kind,dx,dz,zone.phase));
   }
   if(district?.zone.kind==='falls'){
     // Keep a low approach above the waterfall lip and the upper river.

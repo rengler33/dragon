@@ -1,3 +1,4 @@
+import { isExpedition, waterLevel, pan } from './expeditions';
 import { lagoonPlan } from './tidewater';
 import { brook, cottages, mill } from './highCountry';
 import { fjordAxis, riverBend, riverBridges, type District } from './districts';
@@ -32,7 +33,35 @@ export function layout(zone:District) {
   function add(kind:Plant['kind'],x:number,z:number,scale:number,yaw:number,height:number,radius:number,variant=0,y=groundAt(zone.x+x,zone.z+z)){
     list.push({kind,x,z,scale,yaw,height:height*scale,radius:radius*scale,variant,y});
   }
-  if(zone.kind==='lagoon'){
+  if(isExpedition(zone.kind)){
+    const k=zone.kind;
+    const forest=k==='moonwood';
+    const count=forest?2200:k==='vlei'?405:k==='sonora'?860:k==='mars'?1350:3100;
+    for(let i=0;i<count;i++){
+      const x=roll(i,33)*1820-910,z=roll(i,41)*1820-910;
+      if(x*x+z*z>903**2)continue;
+      const y=heightAt(zone.x+x,zone.z+z);
+      if(y<2)continue;
+      const s=.62+roll(i,51)*.87;
+      if(k==='mars'){
+        add('rock',x,z,s*(i%14?.49:1.45),i,0,0,i%4,y);
+        continue;
+      }
+      if(Math.abs(x)<79)continue;
+      if(k==='vlei' && pan(x,z,zone.phase)>.78)continue;
+      if(k==='beehives' && (y>56||i%4))continue;
+      if(k==='fuji' && y>146)continue;
+      if(k==='karstlakes'||k==='torrent'){
+        if(y<waterLevel(k,x,z,zone.phase)+4 || Math.abs(heightAt(zone.x+x,zone.z+z+5)-y)>6)continue;
+      }
+      if(forest){
+        const tree=i%5===0;
+        if(tree && Math.abs(x)<161+Math.max(0,-z)*.103)continue;
+        if(!tree && i%4>1)continue;
+        add(tree?'tree':'rock',x,z,s,i,tree?263:25,tree?23:5,tree?0:1+i%3,y);
+      }else add('tree',x,z,s,i,k==='sonora'?29:39,k==='sonora'?6:11,i%4,y);
+    }
+  }else if(zone.kind==='lagoon'){
     const {trees,homes}=lagoonPlan(zone);
     for(const [x,,z] of trees)add('tree',x,z,1,0,280,59,0,0);
     for(const h of homes)add('lodge',h.x,h.z,h.scale,h.yaw,77,57,0,0);
@@ -98,7 +127,7 @@ export function layout(zone:District) {
         add('lodge',x,z,.9+roll(i,58)*.21,x>0?-1.4:1.4,34,19,5,h);
         continue;
       }
-      if(zone.kind==='falls' && (h<80||(z<100&&h<182)))continue;
+      if(zone.kind==='falls' && (h<80||h<waterLevel('falls',x,z,zone.phase)+5))continue;
       if(zone.kind==='geysers'&&h<35)continue;
       add('tree',x,z,scale,i,58,14,i%4,h);
     }
