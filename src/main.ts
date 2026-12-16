@@ -28,6 +28,11 @@ import { Minimap } from './game/minimap';
 import { ChunkManager, VIEW_DISTANCE } from './world/chunks';
 import { flightFloor, groundAt } from './world/terrain';
 
+// Offline play once installed to the home screen; the worker only exists in builds.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js').catch(() => { /* Play online only. */ });
+}
+
 const params = new URLSearchParams(location.search);
 const debug = params.has('debug');
 

@@ -6,6 +6,20 @@ islands. You can't crash: the dragon steers itself over anything in its way.
 
 **Play:** https://rengler33.github.io/dragon/
 
+## Install on an iPad
+
+Open the game in Safari, tap Share, then **Add to Home Screen**. The Dragon
+icon opens the game full screen with no address bar, and it keeps working
+offline. It updates itself the next time it is opened online after a new
+release.
+
+To stop a child leaving the game, turn on **Settings → Accessibility → Guided
+Access**, open Dragon, and triple-click the top (or Home) button to lock the
+iPad to it. Triple-click again and enter the passcode to leave.
+
+The installed game keeps its own saved dragon and position, separate from
+Safari's.
+
 ## Controls
 
 | | Xbox controller | Keyboard | Touch |
