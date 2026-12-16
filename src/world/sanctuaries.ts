@@ -1,3 +1,4 @@
+import { pirateCove } from './pirateCove';
 import { natureReserve } from './natureReserve';
 import { VIEW_DISTANCE } from './visibility';
 import { chimney } from './hoodoos';
@@ -106,6 +107,7 @@ function saltSpiral(zone:District){
 
 function build(zone:District){
   const group=new T.Group();
+  if(zone.kind==='cove')return pirateCove(group,zone);
   if(isReserve(zone))return natureReserve(group,zone);
   if(zone.kind==='grove')return fireflyWood(group,zone);
   if(zone.kind==='bay')return bay(group,zone);

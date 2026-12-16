@@ -11,7 +11,7 @@ const mat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
 const wood=0x63382a,board=0xb27543;
 type Point=[number,number,number];
 
-function palm(b:Batch,x:number,y:number,z:number,s:number,a:number){
+export function palm(b:Batch,x:number,y:number,z:number,s:number,a:number){
   b.add(post,board,x,y+6*s,z,.68*s,14*s,.68*s);
   for(let j=0;j<9;j++){
     const angle=a+j*2.4;
@@ -23,7 +23,7 @@ function palm(b:Batch,x:number,y:number,z:number,s:number,a:number){
   }
 }
 
-function arch(b:Batch,x:number,z:number){
+export function arch(b:Batch,x:number,z:number){
   const span=x===0?62:130;
   const tint=new T.Color();
   function quad(a:Point,c:Point,d:Point,e:Point,color:number){

@@ -9,7 +9,7 @@ const cube=new T.BoxGeometry(), ring=new T.TorusGeometry(1,.22,6,20);
 const wood=0x693720, brass=0xffb942, linen=0xffefd2, glass=0x134257, red=0xd83b27;
 
 // Local +Z is the bow. Sweep the strakes up to a pointed stem.
-function hull(p:Parts,paint:number){
+export function hull(p:Parts,paint:number){
   const width=(v:number)=>6.2*(1-.32*(2*v-1)**2-.68*v**6);
   const sheer=(v:number)=>1.65*(2*v-1)**4;
   for(const [low,high,color] of [[-3,0,wood],[0,3,paint],[3,3.6,brass],[3.6,4,wood]]){

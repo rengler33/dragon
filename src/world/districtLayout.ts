@@ -1,3 +1,4 @@
+import { brook, cottages, mill } from './highCountry';
 import { fjordAxis, riverBend, riverBridges, type District } from './districts';
 import { groundAt, heightAt } from './terrain';
 import { hash01 } from './noise';
@@ -30,7 +31,49 @@ export function layout(zone:District) {
   function add(kind:Plant['kind'],x:number,z:number,scale:number,yaw:number,height:number,radius:number,variant=0,y=groundAt(zone.x+x,zone.z+z)){
     list.push({kind,x,z,scale,yaw,height:height*scale,radius:radius*scale,variant,y});
   }
-  if(zone.kind==='aurora'||zone.kind==='falls'||zone.kind==='paddies'||zone.kind==='geysers'||zone.kind==='reef'){
+  if(zone.kind==='hollow'){
+    for(const p of cottages)add('lodge',p.x,p.z,1,p.yaw,43,46,p.variant);
+    add('tower',mill.x,mill.z,1,0,85,32,6);
+    for(let i=0;i<550;i++){
+      const x=roll(i,31)*1540-770,z=roll(i,87)*1620-810;
+      if(Math.abs(x-brook(z))<102 || Math.hypot(x,z)>890)continue;
+      if(Math.hypot(x-mill.x,z-mill.z)<84 || cottages.some(p=>Math.hypot(x-p.x,z-p.z)<73))continue;
+      if(i%4===0){
+        for(let j=0;j<6;j++)add('rock',x+roll(i,j)*31,z+roll(i,j+9)*29,1,i+j,0,0,7);
+      }else add('oak',x,z,.55+roll(i,8)*.82,i,43,18);
+    }
+  }else if(zone.kind==='glacial'||zone.kind==='tussock'){
+    const lake=zone.kind==='glacial';
+    if(!lake)add('hall',-239,-62,1,0,66,69,1);
+    for(let i=0;i<(lake?9600:2300);i++){
+      const x=roll(i,3)*1690-845,z=roll(i,4)*1750-875;
+      if(Math.abs(x)<72 || Math.hypot(x,z)>920)continue;
+      const h=heightAt(zone.x+x,zone.z+z);
+      if(h<3||h>224)continue;
+      if(lake){
+        if(h<16 && i%5)continue;
+        if(Math.abs(heightAt(zone.x+x+6,zone.z+z)-h)>7)continue;
+        add('tree',x,z,.5+roll(i,7)*.84,i,37,13,i%3,h);
+      }else if(Math.hypot(x+239,z+62)>118){
+        add('rock',x,z,.62+roll(i,6)*1.1,i,0,0,i%7?0:2,h);
+      }
+    }
+  }else if(zone.kind==='cove'){
+    // Keep the north-south channel clear even as the ships swing at anchor.
+    for(const [x,z,h,r] of [[-149,89,104,64],[153,-177,74,53],[-272,-108,83,43]])
+      add('rock',x,z,1,0,h,r,0,0);
+    for(let i=-3;i<=3;i++)add('lodge',298,i*54,1,0,68,46,0,0);
+    for(let i=0;i<1550;i++){
+      const x=roll(i,2)*1540-770,z=roll(i,3)*1540-770;
+      if(Math.abs(x)<122 || (x>0 && x<367 && Math.abs(z)<212))continue;
+      const h=heightAt(zone.x+x,zone.z+z);
+      if(h<3 || Math.hypot(x+272,z+108)<56)continue;
+      if([[6,0],[-6,0],[0,6],[0,-6]].some(([u,v])=>
+        Math.abs(heightAt(zone.x+x+u,zone.z+z+v)-h)>5))continue;
+      const s=.86+roll(i,4)*1.36;
+      add('tree',x,z,s,i,16,4,0,h);
+    }
+  }else if(zone.kind==='aurora'||zone.kind==='falls'||zone.kind==='paddies'||zone.kind==='geysers'||zone.kind==='reef'){
     const count=zone.kind==='aurora'?1900:zone.kind==='reef'?2500:1000;
     for(let i=0;i<count;i++){
       const x=roll(i,27)*1780-890,z=roll(i,28)*1780-890,r=Math.hypot(x,z);

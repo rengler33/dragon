@@ -12,7 +12,7 @@ import { mapFeatures, MAP_TILE } from '../src/world/mapTile';
 
 const places=['Redwood Creek','Sky Pillars','Pearl Springs','Basalt Sound','Dragon Isle',
   'Moon Dunes','Sunset Arches','Blue Glacier','Baobab Lane','Flamingo Lake',
-  'Aurora River','Thunder Falls','Golden Steps','Prism Basin','Heart Reef'];
+  'Aurora River','Thunder Falls','Golden Steps','Prism Basin','Heart Reef','Bramble Hollow','Golden Tor','Silverwater'];
 it.each(places)('gives %s a mapped, unobstructed route at full speed',name=>{
   const state=arrive(destinations.find(d=>d.name===name)!);
   const zone=nearestProvince(state.x,state.z)!;
@@ -77,4 +77,17 @@ it('lifts low flights over the sheet of water and its upper river',()=>{
     if(state.z<=-15920)expect(state.y).toBeGreaterThan(174);
   }
   expect(state.z).toBeLessThanOrEqual(-16610);
+});
+
+it('keeps braided channels below Golden Tor and a deep lake at Silverwater',()=>{
+  const wet=(x:number)=>heightAt(-12000+x,-32000)<0;
+  expect(wet(0)).toBe(true);
+  expect(wet(158)).toBe(true);
+  expect(wet(79)).toBe(false);
+  expect(heightAt(-12239,-32062)).toBeGreaterThan(160);
+  expect(heightAt(20000,-31500)).toBeLessThan(-40);
+});
+
+it('lifts low flights clear of the footbridges in Bramble Hollow',()=>{
+  for(const z of [-340,0,362])expect(flightFloor(36000,16000+z)).toBeGreaterThan(18);
 });

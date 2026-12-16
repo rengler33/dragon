@@ -15,6 +15,9 @@ export function coast(zone:District){
   return coasts[[0,1,4,5,6,2,3,7][(i+2*j)&7]];
 }
 export const arches=[{x:0,z:135},{x:-555,z:-485}];
+export const coveGate={x:0,z:465};
+const gates=[coveGate];
+export const seaArches=(zone:District)=>zone.kind==='cove'?gates:arches;
 export const hasArches=(zone:District)=>coast(zone)==='karst'||coast(zone)==='emerald';
 export type Stack={x:number;z:number;r:number;h:number};
 const cache=new WeakMap<District,Stack[]>();
@@ -102,7 +105,7 @@ export function archTop(x:number,z:number){
 
 type Position={x:number;y:number;z:number};
 export function passArch(s:Position,zone:District,dx:number,dy:number,dz:number){
-  for(const a of arches){
+  for(const a of seaArches(zone)){
     const x=s.x-zone.x-a.x,z=s.z-zone.z-a.z;
     const span=a.x===0?83:151;
     if(Math.abs(x)>220 || Math.abs(z)>span+110)continue;
@@ -128,7 +131,7 @@ export function passArch(s:Position,zone:District,dx:number,dy:number,dz:number)
 }
 
 export function archCamera(camera:Position,rider:Position,zone:District){
-  for(const a of arches){
+  for(const a of seaArches(zone)){
     const x=camera.x-zone.x-a.x,z=camera.z-zone.z-a.z;
     const span=a.x===0?83:151;
     if(Math.abs(x)>220 || Math.abs(z)>span)continue;

@@ -1,3 +1,4 @@
+import { braid, brook } from './highCountry';
 import { mineralRadius, riceLevel, riceCrop } from './naturalSites';
 import { coast } from './coasts';
 import { meadowFarmAt } from './farms';
@@ -212,6 +213,23 @@ export function terrainColor(wx: number, wz: number, h: number, ny: number, shap
     const {zone,weight}=district;
     c=mix(c,mix(zone.ground,[0.05,0.04,0.08],tint*0.35),weight);
     const {dx,dz}=district;
+    if(zone.kind==='hollow'){
+      const lane=Math.abs(Math.abs(dx-brook(dz))-56);
+      const grass=mix([.069,.247,.021],[.43,.68,.087],.44+.26*simplex2(dx/75,dz/95,33)+.32*tint);
+      c=mix(c,mix(grass,[.72,.47,.207],smoothstep(10,4,lane)),weight);
+    }
+    if(zone.kind==='tussock'||zone.kind==='glacial'){
+      const drift=simplex2(dx/51,dz/77,32);
+      const green=zone.kind==='glacial';
+      const grass=green?mix([.026,.106,.064],[.24,.39,.11],tint)
+        :mix([.29,.162,.046],[.82,.62,.23],.36+.23*drift+.42*tint);
+      const stone=mix([.083,.091,.13],[.39,.378,.35],.32+.22*drift+.33*tint);
+      const gravel=mix([.26,.26,.24],[.72,.7,.63],tint);
+      const low=mix(gravel,grass,smoothstep(23,69,braid(dx,dz,zone.phase)+9*drift));
+      const ridge=mix(low,stone,Math.max(smoothstep(155,303,h),smoothstep(.83,.44,ny)));
+      const snow=smoothstep(237,282,h+32*drift-104*(1-ny));
+      c=mix(c,mix(ridge,[.87,.933,1],snow),weight);
+    }
     if(zone.kind==='paddies'){
       const q=riceLevel(dx,dz,zone.phase),f=q%1;
       const planted=riceCrop(dx,dz,q,zone.seed);
@@ -273,8 +291,8 @@ export function terrainColor(wx: number, wz: number, h: number, ny: number, shap
       const trail=smoothstep(27,5,Math.abs(district.dx+21*Math.sin(district.dz/93)+6*specks));
       c=mix(c,mix(moss,[.46,.33,.122],trail*.67),weight);
     }
-    if(zone.kind==='bay'){
-      const style=coast(zone);
+    if(zone.kind==='bay'||zone.kind==='cove'){
+      const style=zone.kind==='cove'?'karst':coast(zone);
       const cold=style==='glacier'||style==='ice';
       const sand:RGB=cold?[.22,.52,.72]:style==='basalt'?[.09,.08,.10]:[.94,.79,.50];
       const cliff=mix([.12,.15,.17],[.50,.48,.39],.5+.28*simplex2(wx/19,wz/17,WORLD_SEED)+.18*Math.sin(h/14));

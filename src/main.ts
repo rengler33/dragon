@@ -103,8 +103,9 @@ scene.add(sanctuaries.group);
 const ocean=new THREE.Color(0x3f9fd8);
 const polarSea=new THREE.Color(0x285c92);
 const waters={aurora:new THREE.Color(0x182e58),falls:new THREE.Color(0x258d94),
+  hollow:new THREE.Color(0x409d8a),tussock:new THREE.Color(0x50b5c5),glacial:new THREE.Color(0x1595ad),
   paddies:new THREE.Color(0x639c86),geysers:new THREE.Color(0x0563b4),reef:new THREE.Color(0x05b6cf),
-  dunes:new THREE.Color(0x06b6c7),windows:ocean,icefall:new THREE.Color(0x27749b),baobabs:ocean,flamingos:new THREE.Color(0x4ea5ae),redwoods:new THREE.Color(0x227879),pillars:new THREE.Color(0x218681),basalt:new THREE.Color(0x1e6380),socotra:new THREE.Color(0x18b8c7),springs:ocean,grove:ocean,bay:new THREE.Color(0x118f99),caldera:new THREE.Color(0x21bcb5),forge:ocean,fjord:new THREE.Color(0x257f9e),river:new THREE.Color(0x359d98),marsh:new THREE.Color(0x33756c),surf:new THREE.Color(0x175da4),salt:new THREE.Color(0xeb83a0),spire:ocean,chimneys:ocean};
+  dunes:new THREE.Color(0x06b6c7),windows:ocean,icefall:new THREE.Color(0x27749b),baobabs:ocean,flamingos:new THREE.Color(0x4ea5ae),redwoods:new THREE.Color(0x227879),pillars:new THREE.Color(0x218681),basalt:new THREE.Color(0x1e6380),socotra:new THREE.Color(0x18b8c7),springs:ocean,grove:ocean,cove:new THREE.Color(0x08a8ac),bay:new THREE.Color(0x118f99),caldera:new THREE.Color(0x21bcb5),forge:ocean,fjord:new THREE.Color(0x257f9e),river:new THREE.Color(0x359d98),marsh:new THREE.Color(0x33756c),surf:new THREE.Color(0x175da4),salt:new THREE.Color(0xeb83a0),spire:ocean,chimneys:ocean};
 const transport=new Transport();
 scene.add(transport.group);
 scene.add(chunks.group, flocks.group, flyby.group, magic.group);

@@ -1,3 +1,4 @@
+import { countryModels, countryEffects } from './countryScenery';
 import { wildModels,wildEffects } from './wildScenery';
 import { forestLight } from './fireflyWood';
 import { seaSurface } from './seaSurface';
@@ -242,7 +243,7 @@ export function natureReserve(group:T.Group,zone:District){
     group.add(mesh);
   }
   const wild=wildEffects(group,zone,mat);
-  const effects=reserveEffects(group,zone,mat);
+  const effects=countryEffects(group,zone,mat) ?? reserveEffects(group,zone,mat);
   const light=zone.kind==='redwoods'?forestLight(zone):undefined;
   if(light){
     group.add(light);
@@ -255,7 +256,7 @@ export function natureReserve(group:T.Group,zone:District){
     water.uniforms.tint.value.setHex(0x12a7db);
     group.add(new T.Mesh(baths(group,zone,water),mat));
   }else{
-    const draw={redwoods:redwood,pillars:pillar,basalt:columns,socotra:umbrella,...landscapeModels,...wildModels};
+    const draw={redwoods:redwood,pillars:pillar,basalt:columns,socotra:umbrella,...landscapeModels,...wildModels,...countryModels};
     if(!(zone.kind in draw))throw new Error('Missing reserve model');
     const model=draw[zone.kind as keyof typeof draw];
     for(const i of new Set(items.map(p=>p.variant))){

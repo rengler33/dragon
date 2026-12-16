@@ -1,5 +1,5 @@
 import { FOG_START } from './visibility';
-import { coast, arches, hasArches, archRoof } from './coasts';
+import { coast, seaArches, hasArches, archRoof } from './coasts';
 import { lakeEnd, mouth, roof } from './craterFlight';
 import { inHalls, portal } from './mountain';
 import { districtAt } from './districts';
@@ -104,7 +104,7 @@ export class Weather {
     }
     this.fog.near = this.fog.far*FOG_START;
     const underArch=d?.zone.kind==='caldera' && d.dz>lakeEnd && d.dz<mouth && y<roof(d.dx,d.dz);
-    const seaCave=d?.zone.kind==='bay' && hasArches(d.zone) && arches.some(a=>
+    const seaCave=(d?.zone.kind==='cove' || (d?.zone.kind==='bay' && hasArches(d.zone))) && seaArches(d.zone).some(a=>
       Math.abs(d.dz-a.z)<(a.x===0?62:130) && y<archRoof(d.dx-a.x,d.dz-a.z));
     this.precipitation.visible = strength>0 && !underground && !underArch && !seaCave;
     if (!this.precipitation.visible) return;

@@ -1,3 +1,4 @@
+import { alpineHeight, hollowHeight } from './highCountry';
 import { fallsLip, mineralRadius, reefBed, riceLevel } from './naturalSites';
 import { climateAt } from './climate';
 import { shoreDistance } from './continents';
@@ -21,7 +22,12 @@ const types=[
   {kind:'grove',x:0,z:8000,sky:0x87ced0,ground:[.036,.105,.04]},
 ] as const;
 // Nature reserves use the extra provincial cell, leaving the regular towns intact.
-const reserves=[
+const highCountry=[
+  {kind:'hollow',x:36000,z:16000,sky:0xa6dbf5,ground:[.21,.48,.06]},
+  {kind:'tussock',x:-12000,z:-32000,sky:0x92c3e6,ground:[.58,.39,.15]},
+  {kind:'glacial',x:20000,z:-32000,sky:0x8cc6ea,ground:[.08,.23,.065]},
+] as const;
+const originalReserves=[
   {kind:'redwoods',x:-12000,z:0,sky:0xa8cec4,ground:[.067,.15,.043]},
   {kind:'pillars',x:20000,z:0,sky:0xc0d9de,ground:[.075,.22,.08]},
   {kind:'springs',x:4000,z:16000,sky:0x9adaf5,ground:[.46,.42,.19]},
@@ -38,12 +44,14 @@ const reserves=[
   {kind:'geysers',x:4000,z:-32000,sky:0xa1d3ee,ground:[.7,.59,.42]},
   {kind:'reef',x:20000,z:32000,sky:0x87d7f4,ground:[.76,.66,.39]},
 ] as const;
+const reserves=[...originalReserves,...highCountry];
 export const isReserve=(zone:District)=>reserves.some(d=>d.kind===zone.kind);
-type Template=typeof types[number]|typeof reserves[number];
+const cove={kind:'cove',x:-12000,z:32000,sky:0x88d8ed,ground:[.87,.68,.36]} as const;
+type Template=typeof types[number]|typeof reserves[number]|typeof cove;
 export type District=Omit<Template,'x'|'z'> & {
   x:number; z:number; seed:number; phase:number; stretch:number; width:number;
 };
-const templates:District[]=[...types,...reserves].map(t=>({...t,seed:0,phase:0,stretch:1,width:1}));
+const templates:District[]=[...types,...reserves,cove].map(t=>({...t,seed:0,phase:0,stretch:1,width:1}));
 export const districts=templates.slice(0,types.length);
 
 // Keep the original destinations intact. Distant copies are identified by
@@ -83,12 +91,14 @@ function provincialIndex(i:number,j:number){
   const x=i*4000,z=j*4000;
   if(Math.max(Math.abs(x),Math.abs(z))<10800)return -1;
   const climate=climateAt(x,z),roll=hash01(i,j,WORLD_SEED+663);
-  const named=reserves.find(d=>d.x===x && d.z===z);
+  const named=x===cove.x && z===cove.z ? cove : reserves.find(d=>d.x===x && d.z===z);
   const offshore=shoreDistance(x,z)<0;
   const reserve=!offshore && hash01(i,j,WORLD_SEED+1128)<.46;
+  // Give the new valleys their own roll so other reserve types keep their locations.
+  const pool=hash01(i,j,WORLD_SEED+2094)<.17?highCountry:originalReserves;
   const type=named?.kind ?? (reserve
-    ? reserves[Math.floor(roll*reserves.length)].kind
-    : offshore?'bay':climate>.23?(roll<.58?'fjord':'forge')
+    ? pool[Math.floor(roll*pool.length)].kind
+    : offshore?(climate<0 && roll<.26?'cove':'bay'):climate>.23?(roll<.58?'fjord':'forge')
     :climate<-.23?(roll<.63?'chimneys':'salt'):roll<.5?'river':'spire');
   const index=templates.findIndex(d=>d.kind===type);
   provinces.set(key,index);
@@ -155,6 +165,24 @@ export function districtHeight(x:number,z:number,base:number){
   const wave=Math.sin(u/78+Math.cos(v/96))*Math.cos(v/112);
   let h:number;
   switch(zone.kind){
+    case 'hollow': h=hollowHeight(dx,dz,phase);break;
+    case 'glacial':
+    case 'tussock': h=alpineHeight(dx,dz,phase,zone.kind==='glacial');break;
+    case 'cove': {
+      // Broken horseshoe with a narrow northern escape and a wide sea gate.
+      const ridge=Math.abs(r-567-39*wave-23*Math.sin(dx/51+phase));
+      const opening=smoothstep(dz>0?115:62,dz>0?210:146,Math.abs(dx));
+      const shore=smoothstep(192,128,ridge);
+      const cliff=smoothstep(128,48,ridge);
+      h=-23+wave*6+opening*(shore*32+cliff*(139+79*wave+52*Math.sin(dz/52+phase)));
+      const west=Math.hypot(dx+272,dz+108);
+      h=Math.max(h,-25+34*smoothstep(135,74,west)+18*smoothstep(60,34,west));
+      for(const side of [-1,1]){
+        const dist=Math.hypot(dx-side*205,dz-465);
+        h=Math.max(h,-24+smoothstep(119,67,dist)*(242+31*wave));
+      }
+      break;
+    }
     case 'aurora': {
       const channel=Math.abs(dx-63*Math.sin(dz/137+phase));
       h=-13+smoothstep(94,166,channel)*(31+wave*12)+smoothstep(294,860,channel)*(93+78*wave);

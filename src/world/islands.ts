@@ -65,7 +65,7 @@ export function islandsAt(x: number, z: number): readonly Island[] {
 // Only adjust movement near a rock. The stick still controls the heading.
 export function skirtIslands(s: {x: number; y: number; z: number}, dx: number, dy: number, dz: number): void {
   const district=districtAt(s.x,s.z);
-  if(district?.zone.kind==='bay' && hasArches(district.zone) && passArch(s,district.zone,dx,dy,dz))return;
+  if((district?.zone.kind==='cove' || (district?.zone.kind==='bay' && hasArches(district.zone))) && passArch(s,district.zone,dx,dy,dz))return;
   if(district?.zone.kind==='caldera') return moveCaldera(s,district.zone,dx,dy,dz);
   if(district?.zone.kind==='forge' && district.r<1100) return moveMountain(s,district.zone,dx,dy,dz);
   if(district && district.r<1200){

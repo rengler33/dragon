@@ -1,3 +1,4 @@
+import { brook, footbridges } from './highCountry';
 import { villageFloor } from './terraces';
 import { marineSite, seaCell } from './marineSites';
 import { beaconX, coast, hasArches } from './coasts';
@@ -201,6 +202,12 @@ export function flightFloor(x: number, z: number): number {
     floor+=Math.max(0,hut.y+10-floor)*smoothstep(45,12,d);
   }
   const district=districtAt(x,z);
+  if(district?.zone.kind==='hollow'){
+    for(const z of footbridges){
+      const distance=Math.abs(district.dz-z);
+      if(distance<91)floor=Math.max(floor,19*smoothstep(91,31,distance)*smoothstep(95,56,Math.abs(district.dx-brook(z))));
+    }
+  }
   if(district?.zone.kind==='falls'){
     // Keep a low approach above the waterfall lip and the upper river.
     floor=Math.max(floor,178*smoothstep(244,55,district.dz)*
