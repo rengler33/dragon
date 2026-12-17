@@ -34,6 +34,8 @@ export const roster = [
   breed('Frost', 'wyvern', 0x7b9db9, 0xf2faff, 0x35649b, 3, 1.09),
   breed('Berry', 'puff', 0xca3160, 0xffdbac, 0x803f99, 1, 1.05),
   breed('Sunbeam', 'river', 0xe9b431, 0xfff2ce, 0xfa7e41, 0, 1),
+  breed('Midnight', 'puff', 0x23252d, 0x3a3d49, 0x2b2e3a, 0, 1.18),
+  breed('Dewdrop', 'river', 0x86cdf7, 0xe4fbff, 0x9d8cf2, 1, 1.1),
 ];
 
 export type DragonName = typeof roster[number]['name'];
@@ -63,4 +65,6 @@ export const styles = {
   Frost:    style('💎',0x8afaff,3.05,.069,.06),
   Berry:    style('🐞',0x311546,5.4,.103,.175),
   Sunbeam:  style('☀️',0xfff68d,3.3,.21,.14),
+  Midnight: style('🌑',0x8fdc2a,3.6,.07,.17),
+  Dewdrop:  style('💧',0xb86ae8,2.9,.23,.12),
 } satisfies Record<DragonName, ReturnType<typeof style>>;

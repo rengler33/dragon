@@ -178,7 +178,7 @@ islands.
 | **Assist** | Steering help that lifts the dragon over terrain, buildings and rocks so it can never crash. |
 | **Flight floor** | The lowest the dragon may fly at a point, including clearance over trees and buildings (`flightFloor`). |
 | **Hover** | Holding still in the air to look around: hold X, H, or press and hold the dragon. |
-| **Roster** | The 20 dragons to choose from (`roster.ts`). |
+| **Roster** | The 22 dragons to choose from (`roster.ts`). |
 | **Breed** | One dragon in the roster, with its name, colours and shape. |
 | **Family** | A dragon's body type: **puff** (stocky cartoon), **river** (long and serpentine) or **wyvern** (more realistic). |
 | **Chooser** | The dragon picker carousel (`chooser.ts`). |

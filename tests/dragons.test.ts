@@ -5,12 +5,12 @@ import { Dragon } from '../src/game/dragon';
 import { roster, styles } from '../src/game/roster';
 import { wrap } from '../src/game/chooser';
 
-it('offers 20 distinct choices and wraps in both directions', () => {
-  expect(new Set(roster.map(b => b.name)).size).toBe(20);
+it('offers 22 distinct choices and wraps in both directions', () => {
+  expect(new Set(roster.map(b => b.name)).size).toBe(22);
   expect(new Set(roster.map(b => b.family)).size).toBe(3);
   expect(new Set(roster.map(b => styles[b.name].icon)).size).toBe(roster.length);
-  expect(wrap(-1)).toBe(19);
-  expect(wrap(20)).toBe(0);
+  expect(wrap(-1)).toBe(21);
+  expect(wrap(22)).toBe(0);
 });
 
 it('builds and animates every dragon with and without its rider', () => {

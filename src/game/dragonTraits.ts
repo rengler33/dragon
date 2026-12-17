@@ -4,6 +4,8 @@ import type { Parts } from './parts';
 import { styles, type Breed } from './roster';
 
 const ivory=0xfff6dd, dark=0x301c42;
+// Dewdrop's mane and plume run from pale lilac through to sky blue and teal.
+const lilac=0xe9dcff, sky=0x5fb8f0, teal=0x38c2c0;
 const crystal=new T.OctahedronGeometry();
 const tau=2*Math.PI;
 
@@ -154,6 +156,21 @@ export function crown(p:Parts,b:Breed){
         for(let j=0;j<4;j++)p.add(j%2?accent:belly,[s*(.57+j*.37),1.35-.31*j,.63+j*.18],
           [.24,.99-j*.08,.26],[.4,.1,-s*(.15+j*.42)],crystal);
         break;
+      case 'Midnight':
+        // Flat ear plates sweep back from the skull, the largest on top.
+        p.pieces.push(sweep([[s*.42,.5,.2],[s*.7,1.05,.8],[s*.9,1.4,1.5]],.34,.09,skin,fin,0,.6));
+        p.pieces.push(sweep([[s*.8,.2,.35],[s*1.3,.42,1.05],[s*1.62,.5,1.95]],.27,.04,skin,fin,0,.4));
+        p.pieces.push(sweep([[s*.8,-.2,.4],[s*1.15,-.3,.95],[s*1.3,-.36,1.5]],.2,.03,skin,fin,0,.4));
+        p.pieces.push(sweep([[s*.2,.6,.3],[s*.26,.92,.75],[s*.28,1,1.15]],.15,.03,skin,fin,0,.5));
+        break;
+      case 'Dewdrop':
+        blade(p,[s*.62,.38,.15],[s*1.35,.95,1.35],.34,skin,fin,true,true);
+        for(let j=0;j<4;j++){
+          const lift=1.9-j*.5,out=s*(.35+j*.3);
+          p.pieces.push(sweep([[s*(.2+j*.14),.62-j*.14,.1+j*.08],[out,.62+lift*.55,1.2],
+            [out*1.25,.5+lift*.75,2.6+j*.2],[out*1.1,.2+lift*.5,4+j*.35]],.3,.02,j%2?lilac:fin,j%2?fin:sky,0,.45));
+        }
+        break;
       case 'Berry':
         blade(p,root,[s*1.72,.93,1.36],.47,fin,accent,true,true);
         for(let j=0;j<3;j++)gem(p,[s*(.56+.29*j),.78+.28*(j%2),.35+j*.27],.36,j%2?0xff5679:0xaf174f);
@@ -161,6 +178,10 @@ export function crown(p:Parts,b:Breed){
     }
   }
   if(name==='Pip')for(const side of [-1,1])blade(p,[0,.6,.1],[side*.8,1.57,.12],.31,fin,accent,true,true);
+  if(name==='Dewdrop'){
+    p.pieces.push(sweep([[0,.6,-.45],[0,1.35,-.6],[0,2.25,-.35]],.17,.01,0x9be8ff,ivory,6));
+    p.pieces.push(sweep([[0,.7,.1],[0,2.3,1.3],[0,2.2,3],[0,1.5,4.6]],.34,.02,lilac,fin,0,.5));
+  }
   if(name==='Moon')gem(p,[0,1.35,.23],.37,ivory);
   if(name==='Sunbeam')for(let i=0;i<19;i++){
     const a=tau*i/19,r=i%2?1.83:2.29;
@@ -262,6 +283,39 @@ export function tailTip(p:Parts,b:Breed){
       gem(p,[0,.2,1.26],.54,skin);
       break;
     case 'Sunbeam':fan(5,2.23,3.37,1.82);break;
+    case 'Midnight':
+      // A pair of broad flukes, each stiffened by two ribs.
+      for(const s of [-1,1]){
+        blade(p,root,[s*1.75,.05,2.5],.8,skin,fin,false,true);
+        p.pieces.push(sweep([root,[s*.9,.1,1.1],[s*1.75,.08,2.5]],.1,.02,skin,skin));
+        p.pieces.push(sweep([root,[s*.4,.1,1.4],[s*.75,.08,2.9]],.08,.02,skin,skin));
+      }
+      break;
+    case 'Dewdrop':
+      for(let i=-3;i<=3;i++){
+        const u=i/3,eye:Point=[u*1.6,.55,2.9-.5*Math.abs(u)];
+        p.pieces.push(sweep([root,[u*.8,.3,1.4],eye,[u*2.1,.2,3.6-.9*Math.abs(u)]],
+          .45,.04,i%2?fin:teal,i%2?teal:fin,0,.3));
+        gem(p,[eye[0],eye[1]+.05,eye[2]],.16,accent);
+      }
+      break;
+  }
+}
+
+/** Small steering fins near the root of the tail. */
+export function tailFins(p:Parts,b:Breed,r:number){
+  for(const s of [-1,1])blade(p,[s*r*.8,0,.1],[s*(r+1.3),.12,1.5],.5,b.skin,b.fin,false,true);
+}
+
+/** A collar of fur where the neck meets the chest. */
+export function ruff(p:Parts,b:Breed,neck:number){
+  for(let row=0;row<3;row++){
+    const radius=.7+row*.13;
+    for(let k=0;k<11;k++){
+      const a=.75+k*(tau-1.5)/10+row*.2;
+      p.add((k+row)%2?sky:b.fin,[radius*Math.sin(a),.6-row*.2+radius*Math.cos(a),-neck*.54+row*.55],
+        [.24,.13,.78],[0,0,-a],scaleShape);
+    }
   }
 }
 
@@ -269,12 +323,13 @@ export function riverFins(p:Parts,b:Breed,s:number){
   const {accent}=styles[b.name];
   const long=b.name==='Willow'||b.name==='Moon';
   const spread=b.name==='Lagoon'||b.name==='Sunbeam';
-  const count=spread?8:long?3:5;
+  const mane=b.name==='Dewdrop';
+  const count=spread?8:long||mane?3:5;
   for(let j=0;j<count;j++){
     const u=j/(count-1);
-    const end:Point=[s*(spread?3.8:long?2.53:2.97)*(1-.38*u),.11+.28*Math.sin(u*3),-.88+u*(long?5:3.7)];
+    const end:Point=[s*(spread?3.8:mane?1.9:long?2.53:2.97)*(1-.38*u),.11+.28*Math.sin(u*3),-.88+u*(long?5:3.7)];
     const start:Point=[s*.55,.01,-1.04+u*1.85];
-    blade(p,start,end,spread?.5:.42,j%2?b.skin:b.fin,j%2?accent:b.belly,false,b.name==='Petal'||b.name==='Lagoon');
+    blade(p,start,end,spread?.5:.42,j%2?b.skin:b.fin,mane?(j%2?sky:lilac):j%2?accent:b.belly,false,mane||b.name==='Petal'||b.name==='Lagoon');
   }
 }
 
@@ -287,7 +342,7 @@ export function wingFingers(b:Breed):Point[]{
     Honey:[7.8,-.81,.89,1.67],Fern:[8.69,1.1,3.49,4.41],
     Plum:[7.12,.04,2.29,4.31],Copper:[8.11,.58,2.69,3.38],
     Pip:[6.59,-.92,2.08,2.25],Frost:[9.13,-.55,3.69,3.97],
-    Berry:[6.78,-.54,3.05,3.34],
+    Berry:[6.78,-.54,3.05,3.34],Midnight:[8.6,.4,3.6,3.9],
   } as Partial<Record<Breed['name'],number[]>>)[b.name]??[6.7,.2,2.2,2.85];
   return [[x,0,z],[x*.78,-.12,second],[x*.48,-.08,third],[1.6,.1,2.6],[0,0,2]];
 }
@@ -325,6 +380,13 @@ export function crest(p:Parts,b:Breed,i:number,y:number,z:number,h:number){
     case 'Snowdrop':
       gem(p,[0,y,z],.19,accent);
       if(i%2===0)p.pieces.push(sweep([base,[0,y+.4,z+.33],[0,y+h*.75,z+1.26]],.15,.008,fin,ivory));
+      break;
+    case 'Midnight':
+      p.pieces.push(sweep([base,[0,y+.05,z+.12],[0,y+h*.45,z+.4]],.17,.02,skin,fin,0,1.4));
+      break;
+    case 'Dewdrop':
+      for(const side of [-1,0,1])p.pieces.push(sweep([base,[side*.35,y+h*1.3,z+.5],
+        [side*.6,y+h*1.6-.2*Math.abs(side),z+1.7]],.2,.012,i%2?fin:lilac,i%2?sky:fin,0,.5));
       break;
     case 'Thistle':
       for(const s of [-1,1])p.pieces.push(sweep([base,[s*.2,y+.29,z+.16],[s*.43,y+h,z+.58]],.13,.008,skin,accent));

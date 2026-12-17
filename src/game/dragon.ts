@@ -5,7 +5,7 @@ import { Rider } from './rider';
 import { FLIGHT, type FlightState } from './flight';
 import { loft, hideTexture, sail, scaleShape, sweep, type Point } from './dragonSurfaces';
 import { styles, type Breed } from './roster';
-import { crest,crown,riverFins,tailTip,wingFingers } from './dragonTraits';
+import { crest,crown,riverFins,ruff,tailFins,tailTip,wingFingers } from './dragonTraits';
 
 
 const hide = hideTexture();
@@ -59,10 +59,10 @@ function wing(b: Breed) {
 function head(b: Breed) {
   const p = new Parts();
   const puff = b.family === 'puff', river = b.family === 'river';
-  const muzzle = b.name==='Pip'||b.name==='Honey'?1.78:
+  const muzzle = b.name==='Pip'||b.name==='Honey'||b.name==='Midnight'?1.78:
     b.name==='Storm'||b.name==='Willow'?2.84:puff?1.96:river?2.32:2.57;
   const dark = shade(ink, b.skin, 0.12), light = shade(b.skin, b.belly, 0.14);
-  const glint = shade(b.belly, cream, 0.38);
+  const glint = b.name==='Midnight' ? light : shade(b.belly, cream, 0.38);
   // Nasal bridge, orbital ridge, cheekbone and occiput.
   p.pieces.push(loft([
     [-muzzle-0.04,-0.18,0.035,0.044],[-muzzle+0.08,-0.14,0.39,0.19],
@@ -81,10 +81,12 @@ function head(b: Breed) {
       [s*0.821,-0.18,-0.38]],0.022,0.012,dark,dark));
     p.add(light,[s*0.36,0.084,-muzzle+0.286],[0.137,0.093,0.196],[0.15,-s*0.32,-s*0.48]);
     p.add(dark,[s*0.391,0.131,-muzzle+0.268],[0.089,0.059,0.136],[0.15,-s*0.32,-s*0.48]);
-    const eye = puff ? 1.14 : 0.95;
+    // Midnight and Dewdrop have large eyes with more iris showing around the pupil.
+    const wide = b.name==='Midnight' || b.name==='Dewdrop';
+    const eye = b.name==='Midnight' ? 1.45 : wide ? 1.25 : puff ? 1.14 : 0.95;
     p.add(dark,[s*0.725,0.176,-0.584],[0.204,0.232*eye,0.29*eye],[0,-s*0.38,0]);
-    p.add(b.name==='Honey'?0xe9ae44:styles[b.name].accent,[s*0.805,0.17,-0.635],[0.148,0.182*eye,0.201*eye],[0,-s*0.38,0]);
-    p.add(ink,[s*0.878,0.168,-0.694],[0.103,0.159*eye,0.103*eye]);
+    p.add(b.name==='Honey'?0xe9ae44:styles[b.name].accent,[s*0.805,0.17,-0.635],[0.148,(wide?0.205:0.182)*eye,(wide?0.235:0.201)*eye],[0,-s*0.38,0]);
+    p.add(ink,[s*0.878,0.168,-0.694],[0.103,0.159*eye,(wide?0.062:0.103)*eye]);
     p.add(0xffffff,[s*0.93,0.234,-0.761],[0.046,0.046,0.045]);
     p.pieces.push(sweep([[s*0.44,0.266,-1.097],[s*0.658,0.42,-0.77],[s*0.818,0.462,-0.42],
       [s*1.04,0.57,0.193]],0.066,0.106,light,b.skin));
@@ -95,7 +97,7 @@ function head(b: Breed) {
       p.add(glint, [s*(0.615+0.05*j), -0.116+0.03*j, -0.95+0.147*j],
         [0.038,0.042,0.075],[0,s*0.44,0],scaleShape);
     }
-    if (river) {
+    if (river && b.name!=='Dewdrop') {
       p.pieces.push(sweep([[s*0.55,-0.29,-1.63],[s*1.46,-0.54,-1.32],[s*1.96,-0.81,0.53],
         [s*2.22,-0.47,1.87],[s*2.49,-0.32,2.2]], 0.073, 0.014, glint, b.belly));
     }
@@ -163,9 +165,10 @@ function tailScales(p: Parts, b: Breed, r: number, step: number, i: number, last
         [0.21*r, 0.13*r, 0.77*r+0.23], [-0.23, side*0.59, 0], scaleShape);
     }
   }
-  const height = (river ? 0.92 : 0.67) * r + 0.12;
+  const height = ((river ? 0.92 : 0.67) * r + 0.12) * (b.name==='Midnight' ? 0.5 : 1);
   p.pieces.push(sweep([[0,r*0.84,0],[0,r+height*0.55,0.2],[0,r+height,river ? 0.98 : 0.56]],
     r * 0.31, 0.003, b.fin, i % 3 ? shade(b.fin, b.belly, 0.48) : b.belly, 0, 1.6));
+  if (b.name==='Midnight' && i===1) tailFins(p,b,r);
   if (last) tailTip(p,b);
 }
 
@@ -187,7 +190,7 @@ export class Dragon {
     const b = breed, river = b.family === 'river', puff = b.family === 'puff';
     const p = new Parts();
     const stout = b.name==='Copper'||b.name==='Honey'||b.name==='Berry';
-    const slender = b.name==='Willow'||b.name==='Storm'||b.name==='Moon';
+    const slender = b.name==='Willow'||b.name==='Storm'||b.name==='Moon'||b.name==='Dewdrop';
     const girth=stout?1.34:slender?.82:river?.94:puff?1.17:1.09;
     const neck=stout?3.75:slender?6.52:puff?4.12:river?5.85:5.08;
     // The neck flows into the keel and then tapers through the waist to the hips.
@@ -199,6 +202,7 @@ export class Dragon {
       [1.31,0,girth*0.877,0.91],[1.97,0,0.794,0.79],[2.41,0,0.688,0.676]
     ],b.skin,b.belly));
     mantle(p, b, girth);
+    if (b.name==='Dewdrop') ruff(p,b,neck);
     for (let i = 0; i < 10; i++) {
       const t = i / 10, z = -neck+0.4 + (neck-1.31)*t;
       const y = 1.73 - 0.71*t*t;
@@ -211,7 +215,9 @@ export class Dragon {
     }
     this.face = head(b);
     this.face.position.set(0, 1.28, -neck);
-    this.face.scale.set(stout?1.26:puff?1.11:1,stout?1.16:puff?1.11:1,stout?.88:slender?1.09:1);
+    // Midnight's skull is broad and flat.
+    if (b.name==='Midnight') this.face.scale.set(1.62,1.2,1.15);
+    else this.face.scale.set(stout?1.26:puff?1.11:1,stout?1.16:puff?1.11:1,stout?.88:slender?1.09:1);
     this.body.add(this.face);
     if (mounted) {
       this.rider = new Rider();
@@ -239,7 +245,8 @@ export class Dragon {
     }
     this.body.add(p.mesh(paint));
     let parent: T.Object3D = this.body;
-    const count = stout?9:slender?16:river?15:puff?10:12;
+    // Dewdrop is the longest of all, with a tail that coils as it flies.
+    const count = b.name==='Dewdrop'?23:stout?9:slender?16:river?15:puff?10:12;
     for (let i = 0; i < count; i++) {
       const part = new Parts();
       const r = 0.799 - 0.68 * i / count;
@@ -317,7 +324,7 @@ export class Dragon {
       const ripple = Math.sin(this.time * (1.46 + style.tempo * 0.34) - i * 0.54) * style.sway;
       joint.rotation.y = yaw - previousYaw + ripple * (1 - 0.68 * glide) - turn * 0.07;
       previousYaw = yaw;
-      joint.rotation.x = Math.cos(this.phase - i * 0.46) * (river ? 0.14 : 0.045) + 0.014;
+      joint.rotation.x = Math.cos(this.phase - i * 0.46) * (this.breed.name==='Dewdrop' ? 0.2 : river ? 0.14 : 0.045) + 0.014;
     });
   }
 
