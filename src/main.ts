@@ -176,6 +176,17 @@ const pace = new Pace(params.get('fps') === '30' ? 30 : 60);
 let last = performance.now();
 let worldTime = saved?.time ?? (probe ? Math.max(0,startCoordinate('time')) : 0);
 autosave(state,()=>worldTime,()=>hour);
+let loading = document.getElementById('loading');
+function revealGame() {
+  if (!loading) return;
+  const splash = loading;
+  loading = null;
+  splash.addEventListener('animationend', e => {
+    if (e.target === splash) splash.remove();
+  });
+  splash.classList.add('ready');
+}
+
 function frame(now: number): void {
   if (!pace.draw(now)) return;
   const dt = Math.max(0, Math.min((now - last) / 1000, 0.25));
@@ -189,6 +200,7 @@ function frame(now: number): void {
     chunks.update(state.x, state.z, 4);
     chunks.send(renderer);
     chooser.render(renderer, dt);
+    revealGame();
     return;
   }
   const controls=input.poll();
@@ -242,6 +254,7 @@ function frame(now: number): void {
   chunks.send(renderer);
 
   renderer.render(scene, camera);
+  revealGame();
   minimap.update(state.x, state.z, state.yaw, nests.hints);
 
   if (hud && dt > 0) {

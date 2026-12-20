@@ -27,6 +27,40 @@
         user-select: none;
         -webkit-touch-callout: none;
       }
+      #loading {
+        position: fixed;
+        inset: 0;
+        z-index: 10;
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        background: linear-gradient(#89cdf6, #d9f3ff 75%, #fff6de);
+        color: #183958;
+        font: 800 20px ui-rounded, "Avenir Next", system-ui, sans-serif;
+      }
+      #loading svg { width: min(260px, 65vw, 60vh); overflow: visible }
+      #loading .dragon { animation: soar 1.4s ease-in-out infinite alternate }
+      #loading .wing {
+        transform-origin: 121px 78px;
+        animation: flap .58s ease-in-out infinite alternate;
+      }
+      #loading .cloud { animation: drift 3s linear infinite }
+      #loading .cloud:last-child { animation-delay: -1.5s }
+      #loading.ready { animation: reveal .35s ease-in forwards; pointer-events: none }
+      #loading.ready svg { animation: depart .35s ease-in forwards }
+      @keyframes soar { from { transform: translateY(5px) } to { transform: translateY(-6px) } }
+      @keyframes flap { to { transform: rotate(-22deg) scaleY(-.58) } }
+      @keyframes drift {
+        from { transform: translateX(230px); opacity: 0 }
+        20%, 80% { opacity: .85 }
+        to { transform: translateX(-40px); opacity: 0 }
+      }
+      @keyframes depart { to { transform: translate(40vw, -15vh) } }
+      @keyframes reveal { to { opacity: 0 } }
+      @media (prefers-reduced-motion: reduce) {
+        #loading *, #loading.ready svg { animation: none }
+        #loading.ready { animation-duration: 1ms }
+      }
       #game {
         display: block;
         width: 100vw;
@@ -196,6 +230,32 @@
     </style>
   </head>
   <body>
+    <div id="loading" role="status">
+      <svg viewBox="0 0 240 152" aria-hidden="true">
+        <g fill="white">
+          <path class="cloud" d="M0 34a9 9 0 0 1 10-9 14 14 0 0 1 27 3 8 8 0 0 1 9 9H3Z"/>
+          <path class="cloud" d="M0 124a8 8 0 0 1 8-8 12 12 0 0 1 23 2 8 8 0 0 1 9 9H3Z"/>
+        </g>
+        <g class="dragon" stroke="#163d50" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="#39c5a1">
+          <path class="wing" fill="#238c89" d="M121 78Q120 42 147 23Q123 23 101 48L104 71Z"/>
+          <path fill="#ffb641" d="M68 89L61 74L81 80L81 64L103 75L124 57L144 69L154 44L171 70Z"/>
+          <path d="M161 57Q134 86 112 72C73 60 64 115 30 78C53 129 78 91 97 99Q149 123 177 75Z"/>
+          <path fill="#ffe19b" stroke="none" d="M88 96Q129 101 156 73L168 82Q144 118 98 97Z"/>
+          <path d="M103 94Q95 113 80 104L90 91M146 93Q154 109 168 96L154 86"/>
+          <path fill="#ffce68" d="M174 51Q148 44 146 28Q171 34 181 44Z"/>
+          <path d="M152 67C143 35 193 28 197 56C222 52 218 79 195 80Q169 86 158 77"/>
+          <ellipse cx="182" cy="56" rx="6" ry="8" fill="#163d50"/>
+          <circle cx="184" cy="53" r="2.6" fill="white" stroke="none"/>
+          <path d="M205 63h1M190 69Q195 76 207 72" fill="none"/>
+          <ellipse cx="170" cy="68" rx="6" ry="3" fill="#ff9983" stroke="none"/>
+          <g class="wing">
+            <path fill="#ffbc55" d="M124 81Q115 29 61 28Q79 43 69 57Q90 55 90 71Q107 64 118 85"/>
+            <path fill="none" stroke="#ad632e" stroke-width="2" d="M116 72Q93 44 70 56M116 76Q98 59 90 70"/>
+          </g>
+        </g>
+      </svg>
+      Loading…
+    </div>
     <canvas id="game"></canvas>
     <button id="choose" title="Choose a dragon (C or Y)" aria-label="Choose a dragon">🐲</button>
     <div id="chooser" hidden role="dialog">
