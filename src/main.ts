@@ -255,6 +255,7 @@ function frame(now: number): void {
 
   renderer.render(scene, camera);
   revealGame();
+  atlas.prefetch(now);
   minimap.update(state.x, state.z, state.yaw, nests.hints);
 
   if (hud && dt > 0) {

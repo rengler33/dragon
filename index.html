@@ -67,6 +67,9 @@
         height: 100vh;
         touch-action: none;
       }
+      @media (prefers-reduced-motion: no-preference) {
+        #minimap { transition: opacity .2s }
+      }
       #minimap {
         position: fixed;
         top: max(14px, env(safe-area-inset-top));
@@ -89,6 +92,13 @@
       }
       #atlas::backdrop { background: #071d30aa }
       #atlas canvas { display: block; width: 100% }
+      #atlas output {
+        position: absolute;
+        inset: 50% 0 auto;
+        text-align: center;
+        color: #fff6de;
+        font: 600 18px system-ui;
+      }
       #atlas span, #atlas button {
         position: absolute;
         top: 12px;

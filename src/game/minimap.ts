@@ -1,8 +1,9 @@
-import { MAP_PIXELS, MAP_TILE, type MapFeature, type MapIcon, type MapTile } from '../world/mapTile';
+import { MAP_TILE, type MapIcon } from '../world/mapTile';
+import { MapCache } from './mapCache';
 
 /** Metres from the dragon to the edge of the map. */
 export const MAP_RANGE = 1200;
-const IN_FLIGHT = 2;
+const MAP_PIXELS = 32;
 /** The map is painted again once anything on it has moved this many device pixels. */
 const STILL_PIXELS = 0.5;
 /** Tiles on each side of the dragon's tile that the mosaic holds. */
@@ -20,9 +21,13 @@ const BIG: Record<MapIcon, number> = { aurora:1.4,falls:1.4,paddies:1.4,geysers:
 export class Minimap {
   readonly canvas = document.createElement('canvas');
   private readonly ctx = this.canvas.getContext('2d')!;
-  private readonly tiles = new Map<string, { image: HTMLCanvasElement; features: MapFeature[] } | null>();
-  private readonly worker = new Worker(new URL('./mapWorker.ts', import.meta.url), { type: 'module' });
-  private busy = 0;
+  private readonly tiles = new MapCache(MAP_TILE, () => {
+    this.dirty = true;
+    this.drawn.x = NaN;
+  });
+  private ready = false;
+  private anchorX = NaN;
+  private anchorZ = NaN;
   private size = 0;
   // Nearby tiles laid side by side at whole pixels, north up. Turning one
   // image avoids the seams that turning each tile separately leaves.
@@ -40,16 +45,7 @@ export class Minimap {
     this.canvas.setAttribute('aria-label', 'Open regional map (M)');
     this.canvas.title = 'Regional map (M)';
     document.body.appendChild(this.canvas);
-    this.worker.onmessage = (e: MessageEvent<MapTile>) => {
-      this.busy--;
-      const { tx, tz, pixels, features } = e.data;
-      const image = document.createElement('canvas');
-      image.width = image.height = MAP_PIXELS;
-      image.getContext('2d')!.putImageData(new ImageData(pixels as ImageDataArray, MAP_PIXELS, MAP_PIXELS), 0, 0);
-      this.tiles.set(`${tx},${tz}`, { image, features });
-      this.dirty = true;
-      this.drawn.x = NaN;
-    };
+    this.canvas.style.opacity = '0';
   }
 
   set visible(on: boolean) {
@@ -58,7 +54,24 @@ export class Minimap {
 
   /** @param yaw flight yaw: 0 faces north (-Z), positive turns left. */
   update(x: number, z: number, yaw: number, nests: readonly {x:number;z:number}[] = []): void {
-    this.request(x, z);
+    // Refill a buffer around the disc before its edge reaches uncharted ground.
+    const moved = Math.hypot(x - this.anchorX, z - this.anchorZ);
+    if (!this.ready || moved > MAP_TILE / 3) {
+      const complete = this.tiles.ensure(this.nearTiles(x, z), MAP_PIXELS);
+      if (complete) {
+        this.anchorX = x;
+        this.anchorZ = z;
+      }
+      if (!complete && (!this.ready || moved > MAP_TILE * 0.75)) {
+        this.canvas.style.opacity = '0';
+        this.ready = false;
+        return;
+      }
+      if (!this.ready) {
+        this.ready = true;
+        this.canvas.style.opacity = '1';
+      }
+    }
     const css = this.canvas.clientWidth;
     if (!css) return;
     const px = Math.round(css * Math.min(window.devicePixelRatio, 2));
@@ -102,7 +115,7 @@ export class Minimap {
     g.textBaseline = 'middle';
     const cos = Math.cos(yaw), sin = Math.sin(yaw);
     for (const [tx, tz] of this.nearTiles(x, z)) {
-      for (const f of this.tiles.get(`${tx},${tz}`)?.features ?? []) {
+      for (const f of this.tiles.get(tx, tz)?.features ?? []) {
         const dx = (f.x - x) * scale, dz = (f.z - z) * scale;
         const sx = r + dx * cos - dz * sin, sy = r + dx * sin + dz * cos;
         g.font = `${(r * 0.2 * BIG[f.icon]).toFixed(1)}px system-ui, "Apple Color Emoji", sans-serif`;
@@ -185,7 +198,7 @@ export class Minimap {
     g.fillRect(0, 0, n * MAP_PIXELS, n * MAP_PIXELS);
     for (let i = 0; i < n; i++)
       for (let j = 0; j < n; j++) {
-        const tile = this.tiles.get(`${mx + i},${mz + j}`);
+        const tile = this.tiles.get(mx + i, mz + j);
         if (tile) g.drawImage(tile.image, i * MAP_PIXELS, j * MAP_PIXELS);
       }
   }
@@ -200,28 +213,5 @@ export class Minimap {
         if (Math.hypot(cx - x, cz - z) < reach) out.push([tx, tz]);
       }
     return out;
-  }
-
-  private request(x: number, z: number): void {
-    if (this.busy >= IN_FLIGHT) return;
-    let best: [number, number] | null = null, bestD = Infinity;
-    for (const [tx, tz] of this.nearTiles(x, z)) {
-      if (this.tiles.has(`${tx},${tz}`)) continue;
-      const d = Math.hypot((tx + 0.5) * MAP_TILE - x, (tz + 0.5) * MAP_TILE - z);
-      if (d < bestD) { bestD = d; best = [tx, tz]; }
-    }
-    if (best) {
-      this.tiles.set(`${best[0]},${best[1]}`, null);
-      this.busy++;
-      this.worker.postMessage({ tx: best[0], tz: best[1] });
-      return;
-    }
-    // Everything nearby is ready: forget tiles far behind.
-    if (this.tiles.size > 120) {
-      for (const [key, tile] of this.tiles) {
-        const [tx, tz] = key.split(',').map(Number);
-        if (tile && Math.hypot((tx + 0.5) * MAP_TILE - x, (tz + 0.5) * MAP_TILE - z) > MAP_RANGE * 3) this.tiles.delete(key);
-      }
-    }
   }
 }

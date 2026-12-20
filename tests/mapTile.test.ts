@@ -73,3 +73,12 @@ it('keeps landmarks aligned across regional and minimap tiles', () => {
     expect(regional.features).toEqual(expect.arrayContaining(local));
   }
 });
+
+it('preserves ground coverage and landmarks at reduced map resolutions', () => {
+  for (const [span, size] of [[512, 32], [2048, 16]]) {
+    const tile = buildMapTile(-1, -1, span / size, size);
+    expect(tile.pixels.length).toBe(size * size * 4);
+    expect(tile.features).toEqual(buildMapTile(-1, -1, span / MAP_PIXELS).features);
+    expect(tile.features.length).toBeGreaterThan(0);
+  }
+});

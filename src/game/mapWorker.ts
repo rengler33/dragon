@@ -1,7 +1,8 @@
-import { buildMapTile } from '../world/mapTile';
+import { buildMapTile, type MapBatch } from '../world/mapTile';
 
-// Builds minimap tiles off the main thread so flying never stutters.
-self.onmessage = (e: MessageEvent<{ tx: number; tz: number; step?: number }>) => {
-  const tile = buildMapTile(e.data.tx, e.data.tz, e.data.step);
-  (self as unknown as Worker).postMessage(tile, [tile.pixels.buffer]);
+// Return a batch together so rendering doesn't pace terrain generation.
+self.onmessage = (e: MessageEvent<MapBatch>) => {
+  const { coords, span, size } = e.data;
+  const tiles = coords.map(([tx, tz]) => buildMapTile(tx, tz, span / size, size));
+  (self as unknown as Worker).postMessage(tiles, tiles.map(tile => tile.pixels.buffer));
 };

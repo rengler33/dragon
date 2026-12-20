@@ -17,6 +17,7 @@ const STEP = MAP_TILE / MAP_PIXELS;
 
 export type MapIcon = District['kind'] | 'rail' | 'capital' | 'castle' | 'village' | 'tree' | 'volcano' | 'glass';
 export interface MapFeature { icon: MapIcon; x: number; z: number }
+export interface MapBatch { coords: [number, number][]; span: number; size: number }
 export interface MapTile { tx: number; tz: number; pixels: Uint8ClampedArray; features: MapFeature[] }
 
 // The same sun as the game, so slopes are lit from the same side.
@@ -30,9 +31,9 @@ const DEEP: RGB = [0.012, 0.13, 0.36];
 
 const toSrgb = (c: number) => 255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055);
 
-export function buildMapTile(tx: number, tz: number, step = STEP): MapTile {
-  const pixels = renderTerrain(tx, tz, MAP_PIXELS, step);
-  return { tx, tz, pixels, features: mapFeatures(tx, tz, MAP_PIXELS * step) };
+export function buildMapTile(tx: number, tz: number, step = STEP, size = MAP_PIXELS): MapTile {
+  const pixels = renderTerrain(tx, tz, size, step);
+  return { tx, tz, pixels, features: mapFeatures(tx, tz, size * step) };
 }
 
 /** North-up RGBA tile at a chosen ground resolution, without landmark icons. */

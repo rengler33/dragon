@@ -1,9 +1,10 @@
-import { MAP_PIXELS, type MapTile } from '../world/mapTile';
+import { MAP_PIXELS, type MapFeature } from '../world/mapTile';
+import { MapCache, type Coordinates } from './mapCache';
 import { EMOJI, type Minimap } from './minimap';
 
 const WIDTH = 20_000;
-const STEP = 32;
-const TILE = MAP_PIXELS * STEP;
+const TILE = 2048;
+const PREVIEW = 16;
 const SIZE = 1000;
 const SCALE = SIZE / WIDTH;
 type Point = { x: number; z: number };
@@ -11,10 +12,9 @@ type Point = { x: number; z: number };
 export class RegionalMap {
   private dialog = document.createElement('dialog');
   private canvas = document.createElement('canvas');
-  private cache = new Map<string, { image: HTMLCanvasElement; features: MapTile['features'] }>();
-  private worker?: Worker;
-  private busy = false;
-  private frame = 0;
+  private cache = new MapCache(TILE, () => this.refresh());
+  private shown = 0;
+  private nextPrefetch = performance.now() + 2000;
 
   get open() { return this.dialog.open; }
 
@@ -30,13 +30,19 @@ export class RegionalMap {
         </svg>
       </button>`;
     c.width = c.height = SIZE;
-    d.prepend(c);
+    const status = document.createElement('output');
+    status.textContent = 'Drawing map…';
+    d.prepend(c, status);
     document.body.append(d);
     const toggle = () => {
       if (d.open) d.close();
       else if (enabled()) {
+        this.shown = 0;
+        d.querySelector('canvas + canvas')?.remove();
+        c.style.visibility = 'hidden';
+        status.hidden = false;
         d.showModal();
-        this.schedule();
+        this.refresh();
       }
     };
     d.querySelector('button')!.onclick = () => d.close();
@@ -57,55 +63,52 @@ export class RegionalMap {
     }, true);
   }
 
-  private schedule() {
-    if (!this.frame && this.open) this.frame = requestAnimationFrame(() => {
-      this.frame = 0;
-      if (this.open) this.draw();
-    });
+  // Check for newly exposed strips only occasionally while flying.
+  prefetch(now: number) {
+    if (now < this.nextPrefetch) return;
+    this.nextPrefetch = now + 2000;
+    this.refresh();
   }
 
-  private request(tx: number, tz: number) {
-    if (!this.worker) {
-      this.worker = new Worker(new URL('./mapWorker.ts', import.meta.url), { type: 'module' });
-      this.worker.onmessage = (e: MessageEvent<MapTile>) => {
-        const { tx, tz, pixels, features } = e.data;
-        const image = document.createElement('canvas');
-        image.width = image.height = MAP_PIXELS;
-        image.getContext('2d')!.putImageData(new ImageData(pixels as ImageDataArray, MAP_PIXELS), 0, 0);
-        this.cache.set(`${tx},${tz}`, { image, features });
-        if (this.cache.size > 256) this.cache.delete(this.cache.keys().next().value!);
-        this.busy = false;
-        this.schedule();
-      };
-    }
-    this.busy = true;
-    this.worker.postMessage({ tx, tz, step: STEP });
-  }
-
-  private draw() {
-    const g = this.canvas.getContext('2d')!;
+  private refresh() {
     const left = this.player.x - WIDTH / 2, top = this.player.z - WIDTH / 2;
+    const coords: Coordinates = [];
+    for (let tx = Math.floor(left / TILE); tx * TILE < left + WIDTH; tx++)
+      for (let tz = Math.floor(top / TILE); tz * TILE < top + WIDTH; tz++)
+        coords.push([tx, tz]);
+
+    // Flying only warms the preview. Detail batches stop when the map closes.
+    if (!this.cache.ensure(coords, PREVIEW, 24) || !this.open) return;
+    const level = this.cache.ensure(coords, MAP_PIXELS, 8) ? MAP_PIXELS : PREVIEW;
+    if (this.shown === level) return;
+
+    const c = this.canvas;
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      if (!this.shown) c.animate({ opacity: [0, 1] }, 180);
+      else this.fadePreview();
+    }
+    this.shown = level;
+    this.dialog.querySelector('output')!.hidden = true;
+    c.style.visibility = 'visible';
+    const g = c.getContext('2d')!;
+    // Assemble at native resolution, then scale once to avoid seams at tile edges.
+    const terrain = document.createElement('canvas');
+    const [x0, z0] = coords[0];
+    const [x1, z1] = coords[coords.length - 1];
+    terrain.width = (x1 - x0 + 1) * level;
+    terrain.height = (z1 - z0 + 1) * level;
+    const ground = terrain.getContext('2d')!;
+    const features: MapFeature[] = [];
+    for (const [tx, tz] of coords) {
+      const tile = this.cache.get(tx, tz)!;
+      ground.drawImage(level === PREVIEW ? tile.preview : tile.image, (tx - x0) * level, (tz - z0) * level);
+      features.push(...tile.features);
+    }
+    const pixelsPerMetre = level / TILE;
+    g.drawImage(terrain, (left - x0 * TILE) * pixelsPerMetre, (top - z0 * TILE) * pixelsPerMetre,
+      WIDTH * pixelsPerMetre, WIDTH * pixelsPerMetre, 0, 0, SIZE, SIZE);
     const sx = (x: number) => Math.round((x - left) * SCALE);
     const sy = (z: number) => Math.round((z - top) * SCALE);
-    g.clearRect(0, 0, SIZE, SIZE);
-    let next: { tx: number; tz: number; distance: number } | undefined;
-    const features: MapTile['features'] = [];
-    for (let tx = Math.floor(left / TILE); tx * TILE < left + WIDTH; tx++) {
-      for (let tz = Math.floor(top / TILE); tz * TILE < top + WIDTH; tz++) {
-        const key = `${tx},${tz}`, tile = this.cache.get(key);
-        const x = tx * TILE, z = tz * TILE;
-        if (!tile) {
-          const distance = Math.hypot(x + TILE / 2 - this.player.x, z + TILE / 2 - this.player.z);
-          if (!next || distance < next.distance) next = { tx, tz, distance };
-          continue;
-        }
-        this.cache.delete(key);
-        this.cache.set(key, tile);
-        g.drawImage(tile.image, sx(x), sy(z), sx(x + TILE) - sx(x), sy(z + TILE) - sy(z));
-        features.push(...tile.features);
-      }
-    }
-    if (next && !this.busy) this.request(next.tx, next.tz);
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.font = '23px system-ui';
@@ -127,5 +130,15 @@ export class RegionalMap {
     g.fillStyle = '#ffd23a';
     g.fill();
     g.restore();
+  }
+
+  private fadePreview() {
+    const previous = document.createElement('canvas');
+    previous.width = previous.height = SIZE;
+    previous.getContext('2d')!.drawImage(this.canvas, 0, 0);
+    previous.style.position = 'absolute';
+    previous.style.inset = '0';
+    this.canvas.after(previous);
+    previous.animate({ opacity: [1, 0] }, 300).onfinish = () => previous.remove();
   }
 }
