@@ -6,6 +6,10 @@ islands. You can't crash: the dragon steers itself over anything in its way.
 
 **Play:** https://rengler33.github.io/dragon/
 
+Tap the minimap or press **M** to pause flight and see a 20 km wide map
+centered on the dragon, with north at the top. Tap **×** or outside the map,
+or press **M** or **Escape**, to resume flying.
+
 ## Install on an iPad
 
 Open the game in Safari, tap Share, then **Add to Home Screen**. The Dragon

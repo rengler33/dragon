@@ -8,7 +8,7 @@ const STILL_PIXELS = 0.5;
 /** Tiles on each side of the dragon's tile that the mosaic holds. */
 const MOSAIC = Math.ceil(MAP_RANGE / MAP_TILE);
 
-const EMOJI: Record<MapIcon, string> = {
+export const EMOJI: Record<MapIcon, string> = {
   aurora:'🌌',falls:'🌈',paddies:'🌾',geysers:'♨️',reef:'🪸',dunes:'🏖️',windows:'🌄',icefall:'🧊',baobabs:'🌳',flamingos:'🦩',redwoods:'🌲',pillars:'⛰️',springs:'♨️',basalt:'🪨',socotra:'🌴',grove:'🌳',hollow:'🚪',tussock:'🏔️',glacial:'🛶',torrent:'🌊',karstlakes:'💧',fuji:'🗻',vlei:'🌵',beehives:'🐝',sonora:'🌵',mars:'🪐',moonwood:'🌙',lagoon:'🛖',cove:'🏴‍☠️',bay:'🏝️',caldera:'🏞️',forge:'⛰️',fjord:'❄️',river:'🏮',marsh:'🪷',spire:'🌿',chimneys:'🏜️',surf:'🌊',salt:'🐚',rail:'🚂',capital: '🏰', castle: '🏰', village: '🏡', tree: '🌳', volcano: '🌋', glass: '💎',
 };
 const BIG: Record<MapIcon, number> = { aurora:1.4,falls:1.4,paddies:1.4,geysers:1.4,reef:1.4,dunes:1.4,windows:1.4,icefall:1.4,baobabs:1.4,flamingos:1.4,redwoods:1.4,pillars:1.4,springs:1.4,basalt:1.4,socotra:1.4,grove:1.4,hollow:1.4,tussock:1.4,glacial:1.4,torrent:1.4,karstlakes:1.4,fuji:1.4,vlei:1.4,beehives:1.4,sonora:1.4,mars:1.4,moonwood:1.4,lagoon:1.4,cove:1.4,bay:1.4,caldera:1.4,forge:1.4,fjord:1.4,river:1.35,marsh:1.3,spire:1.3,chimneys:1.3,surf:1.3,salt:1.3,rail:1.1,capital: 1.5, castle: 1.05, village: 0.85, tree: 0.95, volcano: 1.4, glass: 1.4 };
@@ -35,7 +35,10 @@ export class Minimap {
 
   constructor() {
     this.canvas.id = 'minimap';
-    this.canvas.setAttribute('aria-hidden', 'true');
+    this.canvas.tabIndex = 0;
+    this.canvas.setAttribute('role', 'button');
+    this.canvas.setAttribute('aria-label', 'Open regional map (M)');
+    this.canvas.title = 'Regional map (M)';
     document.body.appendChild(this.canvas);
     this.worker.onmessage = (e: MessageEvent<MapTile>) => {
       this.busy--;

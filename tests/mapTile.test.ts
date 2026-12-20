@@ -61,3 +61,15 @@ it('renders the same terrain across export tile boundaries', () => {
     }
   }
 });
+
+it('keeps landmarks aligned across regional and minimap tiles', () => {
+  for (const tx of [-1, 0]) {
+    const regional = buildMapTile(tx, 0, 32);
+    const local = [];
+    for (let i = 0; i < 4; i++) {
+      for (let j = 0; j < 4; j++) local.push(...mapFeatures(tx * 4 + i, j));
+    }
+    expect(regional.features).toHaveLength(local.length);
+    expect(regional.features).toEqual(expect.arrayContaining(local));
+  }
+});

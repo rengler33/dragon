@@ -30,9 +30,9 @@ const DEEP: RGB = [0.012, 0.13, 0.36];
 
 const toSrgb = (c: number) => 255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055);
 
-export function buildMapTile(tx: number, tz: number): MapTile {
-  const pixels = renderTerrain(tx, tz, MAP_PIXELS, STEP);
-  return { tx, tz, pixels, features: mapFeatures(tx, tz) };
+export function buildMapTile(tx: number, tz: number, step = STEP): MapTile {
+  const pixels = renderTerrain(tx, tz, MAP_PIXELS, step);
+  return { tx, tz, pixels, features: mapFeatures(tx, tz, MAP_PIXELS * step) };
 }
 
 /** North-up RGBA tile at a chosen ground resolution, without landmark icons. */
@@ -84,16 +84,16 @@ export function renderTerrain(tx: number, tz: number, size: number, step: number
 }
 
 /** Features whose position lies inside the tile, so each appears in exactly one tile. */
-export function mapFeatures(tx: number, tz: number): MapFeature[] {
-  const x0 = tx * MAP_TILE, z0 = tz * MAP_TILE;
-  const inside = (p: { x: number; z: number }) => p.x >= x0 && p.x < x0 + MAP_TILE && p.z >= z0 && p.z < z0 + MAP_TILE;
+export function mapFeatures(tx: number, tz: number, span = MAP_TILE): MapFeature[] {
+  const x0 = tx * span, z0 = tz * span;
+  const inside = (p: { x: number; z: number }) => p.x >= x0 && p.x < x0 + span && p.z >= z0 && p.z < z0 + span;
   const found: MapFeature[] = [];
   const add = (icon: MapIcon, p: { x: number; z: number } | null | undefined) => {
     if (p && inside(p)) found.push({ icon, x: p.x, z: p.z });
   };
   // Castles, villages and trees are placed per region and stay well inside it.
-  const i0 = Math.floor(x0 / REGION + 0.5) - 1, i1 = Math.floor((x0 + MAP_TILE) / REGION + 0.5) + 1;
-  const j0 = Math.floor(z0 / REGION + 0.5) - 1, j1 = Math.floor((z0 + MAP_TILE) / REGION + 0.5) + 1;
+  const i0 = Math.floor(x0 / REGION + 0.5) - 1, i1 = Math.floor((x0 + span) / REGION + 0.5) + 1;
+  const j0 = Math.floor(z0 / REGION + 0.5) - 1, j1 = Math.floor((z0 + span) / REGION + 0.5) + 1;
   for (let i = i0; i <= i1; i++) {
     for (let j = j0; j <= j1; j++) {
       const castle = castleAt(i * REGION, j * REGION);

@@ -42,8 +42,46 @@
         border-radius: 50%;
         /* The map is a full disc, so this matches a drop-shadow filter without making the browser filter the canvas each time it is painted. */
         box-shadow: 0 4px 16px #21416155;
-        pointer-events: none;
+        cursor: pointer;
       }
+      #atlas {
+        width: min(92vw, 90dvh, 900px);
+        padding: 0;
+        overflow: hidden;
+        border: 3px solid #f9df9e;
+        border-radius: 24px;
+        background: #204658;
+        box-shadow: 0 12px 48px #071d3077;
+      }
+      #atlas::backdrop { background: #071d30aa }
+      #atlas canvas { display: block; width: 100% }
+      #atlas span, #atlas button {
+        position: absolute;
+        top: 12px;
+        border-radius: 30px;
+        box-shadow: 0 2px 6px #071d3055;
+      }
+      #atlas span {
+        left: 12px;
+        padding: 8px 14px;
+        background: #102f43df;
+        color: #fff6de;
+        font: 600 14px system-ui;
+      }
+      #atlas button {
+        right: 12px;
+        display: grid;
+        place-items: center;
+        width: 46px;
+        height: 46px;
+        border: 2px solid #fff4ce;
+        background: #ffdb82;
+        color: #492910;
+        cursor: pointer;
+      }
+      #atlas button:hover { background: #ffebad }
+      #atlas button:active { transform: scale(.94) }
+      #atlas button:focus-visible { outline: 3px solid #123148 }
       #hud {
         position: fixed;
         bottom: 8px;

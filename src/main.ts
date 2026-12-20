@@ -24,6 +24,7 @@ import { Dragon } from './game/dragon';
 import { createFlightState, FLIGHT, stepFlight } from './game/flight';
 import { Input } from './game/input';
 import { DragonNests } from './world/dragonNests';
+import { RegionalMap } from './game/regionalMap';
 import { Minimap } from './game/minimap';
 import { Pace } from './game/pace';
 import { pixelRatio } from './game/resolution';
@@ -137,6 +138,7 @@ const input = new Input(canvas,(x,y)=>{
   return pointerRay.intersectObject(dragon.group,true).length>0;
 });
 const minimap = new Minimap();
+const atlas = new RegionalMap(minimap, state, () => nests.hints, () => !chooser.open);
 
 function resize(): void {
   const w = window.innerWidth;
@@ -179,6 +181,7 @@ function frame(now: number): void {
   const dt = Math.max(0, Math.min((now - last) / 1000, 0.25));
   last = now;
 
+  if (atlas.open) return;
   chooser.poll();
   minimap.visible = !chooser.open;
   if (chooser.open) {
