@@ -39,7 +39,8 @@ const halo=new T.ShaderMaterial({
       strength=brightness*smoothstep(1.,7.,size)*(1.-smoothstep(540.,1450.,-p.z));
       strength*=.95+.05*sin(clock*3.+position.x);
       gl_PointSize=clamp(size,1.,240.);
-      gl_Position=projectionMatrix*p;
+      // An unlit halo is moved off screen, so that by day the lanterns cost nothing to draw.
+      gl_Position=strength>0.?projectionMatrix*p:vec4(2.,2.,2.,1.);
     }`,
   fragmentShader:`
     varying float strength;
@@ -78,7 +79,8 @@ const beam=new T.ShaderMaterial({
       eye=-view.xyz;
       surface=normalMatrix*n;
       strength=brightness*pow(uv.y,2.)*(1.-smoothstep(680.,1550.,-view.z));
-      gl_Position=projectionMatrix*view;
+      // By day the whole beam shrinks to a point and nothing is drawn.
+      gl_Position=brightness>0.?projectionMatrix*view:vec4(2.,2.,2.,1.);
     }`,
   fragmentShader:`
     varying float strength;

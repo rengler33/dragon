@@ -37,7 +37,7 @@ export function tintSky(horizon:T.Color,zenith:T.Color,light:Daylight,localNight
 
 export function skyDome(horizon:T.Color,zenith:T.Color){
   const material=new T.ShaderMaterial({
-    side:T.BackSide,depthWrite:false,depthTest:false,fog:false,
+    side:T.BackSide,depthWrite:false,fog:false,
     uniforms:{
       horizon:{value:horizon},zenith:{value:zenith},night:{value:0},twilight:{value:0},
       moonveil:{value:0},localNight:{value:0},planet:{value:0},clock:{value:0},
@@ -48,6 +48,8 @@ export function skyDome(horizon:T.Color,zenith:T.Color){
       void main(){
         direction=position;
         gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+        // As far away as anything can be, so the sky is worked out only where nothing hides it.
+        gl_Position.z=gl_Position.w;
       }`,
     fragmentShader:`
       varying vec3 direction;
@@ -123,7 +125,8 @@ export function skyDome(horizon:T.Color,zenith:T.Color){
       }`,
   });
   const mesh=new T.Mesh(new T.SphereGeometry(1,24,12),material);
-  mesh.renderOrder=-10;
+  // After everything solid: by then most of the sky is hidden, and the stars are costly to draw.
+  mesh.renderOrder=10;
   mesh.frustumCulled=false;
   return mesh;
 }

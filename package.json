@@ -6,6 +6,7 @@
   "packageManager": "pnpm@12.26.0",
   "scripts": {
     "map": "node scripts/map.mjs",
+    "power": "node scripts/power.mjs",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",

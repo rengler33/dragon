@@ -3,6 +3,8 @@ import { MAP_PIXELS, MAP_TILE, type MapFeature, type MapIcon, type MapTile } fro
 /** Metres from the dragon to the edge of the map. */
 export const MAP_RANGE = 1200;
 const IN_FLIGHT = 2;
+/** The map is painted again once anything on it has moved this many device pixels. */
+const STILL_PIXELS = 0.5;
 /** Tiles on each side of the dragon's tile that the mosaic holds. */
 const MOSAIC = Math.ceil(MAP_RANGE / MAP_TILE);
 
@@ -28,6 +30,8 @@ export class Minimap {
   private mx = NaN;
   private mz = NaN;
   private dirty = true;
+  // What the last drawing showed, so a frame that would look the same is skipped.
+  private drawn = { x: NaN, z: NaN, yaw: NaN, nests: NaN };
 
   constructor() {
     this.canvas.id = 'minimap';
@@ -41,6 +45,7 @@ export class Minimap {
       image.getContext('2d')!.putImageData(new ImageData(pixels as ImageDataArray, MAP_PIXELS, MAP_PIXELS), 0, 0);
       this.tiles.set(`${tx},${tz}`, { image, features });
       this.dirty = true;
+      this.drawn.x = NaN;
     };
   }
 
@@ -54,10 +59,20 @@ export class Minimap {
     const css = this.canvas.clientWidth;
     if (!css) return;
     const px = Math.round(css * Math.min(window.devicePixelRatio, 2));
+    const r = px / 2, ring = r * 0.17, inner = r - ring;
+    const scale = inner / MAP_RANGE;
+    // Painting the map and handing it to the compositor costs more than the
+    // whole flight model, so it waits until something has moved far enough to see.
+    let marks = nests.length;
+    for (const nest of nests) marks += nest.x * 3 + nest.z * 7;
+    const was = this.drawn;
+    if (px === this.size && marks === was.nests
+      && Math.hypot(x - was.x, z - was.z) * scale < STILL_PIXELS
+      && Math.abs(Math.atan2(Math.sin(yaw - was.yaw), Math.cos(yaw - was.yaw))) * r < STILL_PIXELS) return;
+    this.drawn = { x, z, yaw, nests: marks };
     if (px !== this.size) this.canvas.width = this.canvas.height = this.size = px;
 
-    const g = this.ctx, r = px / 2, ring = r * 0.17, inner = r - ring;
-    const scale = inner / MAP_RANGE;
+    const g = this.ctx;
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, px, px);
 

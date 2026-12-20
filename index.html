@@ -40,7 +40,8 @@
         width: clamp(90px, 19.5vmin, 180px);
         aspect-ratio: 1;
         border-radius: 50%;
-        filter: drop-shadow(0 4px 8px #21416155);
+        /* The map is a full disc, so this matches a drop-shadow filter without making the browser filter the canvas each time it is painted. */
+        box-shadow: 0 4px 16px #21416155;
         pointer-events: none;
       }
       #hud {

@@ -39,7 +39,8 @@ Press any controller button once after the page loads so the browser notices
 the controller.
 
 URL options: `?debug` shows frame rate and position; `?x=…&z=…&y=…` starts
-somewhere else in the world.
+somewhere else in the world; `?fps=30` draws half as often, which roughly
+halves battery use again at the cost of smoothness.
 
 ## Development
 
@@ -52,6 +53,40 @@ pnpm build
 
 Every push to `main` is tested, built and deployed to GitHub Pages by
 `.github/workflows/pages.yml`.
+
+## Measure battery use
+
+A browser cannot read a device's power draw, so `scripts/power.mjs` measures
+what drives it. It plays the built game in headless Chrome at an iPad's
+screen size, flies fixed routes, and reports CPU seconds used per second of
+play, the pixels, triangles and draw calls asked of the graphics chip, frame
+pacing, and, on an Apple Silicon Mac with `macmon` installed
+(`brew install macmon`), the chip's watts.
+
+```sh
+pnpm build
+pnpm power --json after.json              # CPU and frame pacing, every route
+pnpm power --draws 4 --json after-gpu.json  # graphics chip watts
+pnpm power --compare before.json after.json
+pnpm power --help                         # the options are listed at the top of the script
+```
+
+Build the commit to compare against into another folder and pass it with
+`--dist`. Run nothing else heavy on the Mac meanwhile: the watts are for the
+whole machine.
+
+What keeps the cost down, for anyone adding scenery:
+
+- The picture is drawn at about one and a half pixels to the CSS pixel, not
+  the screen's full density (`src/game/resolution.ts`).
+- Distant ground is drawn with fewer triangles, chosen so that it stays
+  within a pixel of its true shape (`ChunkManager.detail`). Its colour comes
+  from a texture, so it looks the same at any level.
+- Scenery built with `new Batch(lit, true)` is sorted by size, and pieces too
+  small to see from where the camera is are not drawn. Forest trees far away
+  are drawn with fewer sides.
+- A 120 Hz screen is drawn at 60 (`src/game/pace.ts`), and the minimap is
+  repainted only when something on it has moved.
 
 ## Export a terrain map
 

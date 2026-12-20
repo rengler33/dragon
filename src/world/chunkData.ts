@@ -42,9 +42,20 @@ export interface ChunkData {
   surfaces: Float32Array;
   minY: number;
   maxY: number;
+  /**
+   * How far, in metres, the ground drawn at each coarser level of detail
+   * strays from the full grid at its worst point. One entry for each of
+   * LOD_STEPS after the first.
+   */
+  lodError: number[];
+  /**
+   * Every tree twice over: the first treeVertices corners are the full trees,
+   * and the rest are the same trees with fewer sides, for drawing from afar.
+   */
   treePositions: Float32Array;
   treeNormals: Float32Array;
   treeColors: Float32Array;
+  treeVertices: number;
   treeCount: number;
 }
 
@@ -427,28 +438,103 @@ export function buildChunkData(cx: number, cz: number): ChunkData {
   }
 
   const trees = buildTrees(cx, cz);
-  return { cx, cz, positions, normals, colors, surfaces, minY, maxY, ...trees };
+  const lodError = LOD_STEPS.slice(1).map((_, k) => coarseError(positions, k + 1));
+  return { cx, cz, positions, normals, colors, surfaces, minY, maxY, lodError, ...trees };
 }
 
-/** Index buffer shared by every terrain chunk. */
-export function buildChunkIndices(): Uint16Array {
-  const indices = new Uint16Array(CHUNK_SEGMENTS * CHUNK_SEGMENTS * 6);
-  let o = 0;
-  for (let j = 0; j < CHUNK_SEGMENTS; j++) {
-    for (let i = 0; i < CHUNK_SEGMENTS; i++) {
-      const a = j * CHUNK_VERTS + i;
-      const b = a + 1;
-      const c = a + CHUNK_VERTS;
-      const d = c + 1;
-      indices[o++] = a;
-      indices[o++] = c;
-      indices[o++] = b;
-      indices[o++] = b;
-      indices[o++] = c;
-      indices[o++] = d;
+/**
+ * Grid cells along one triangle edge at each level of detail. Level 0 is the
+ * full grid. Distant ground is drawn with the coarser levels, which use the
+ * same vertices and only fewer of them.
+ */
+export const LOD_STEPS = [1, 2, 4, 8] as const;
+
+/**
+ * For each level of detail after the first, every vertex of the full grid that
+ * the level leaves out: its index, the three corners of the triangle drawn
+ * over it, and the weights of the first two corners there. Worked out from the
+ * index buffers themselves, so it covers the ring of odd triangles at the edge.
+ */
+let skipped: { corners: Uint16Array; weights: Float32Array }[] | undefined;
+function skippedVertices() {
+  return skipped ??= LOD_STEPS.slice(1).map(step => {
+    const indices = buildChunkIndices(step), corners: number[] = [], weights: number[] = [];
+    const column = (index: number) => index % CHUNK_VERTS, row = (index: number) => Math.floor(index / CHUNK_VERTS);
+    const done = new Uint8Array(CHUNK_VERTS * CHUNK_VERTS);
+    for (let t = 0; t < indices.length; t += 3) {
+      const a = indices[t], b = indices[t + 1], c = indices[t + 2];
+      const ax = column(a), az = row(a), bx = column(b), bz = row(b), px = column(c), pz = row(c);
+      const whole = (bx - ax) * (pz - az) - (px - ax) * (bz - az);
+      for (let j = Math.min(az, bz, pz); j <= Math.max(az, bz, pz); j++) {
+        for (let i = Math.min(ax, bx, px); i <= Math.max(ax, bx, px); i++) {
+          const at = j * CHUNK_VERTS + i;
+          if (done[at]) continue;
+          const u = ((bx - i) * (pz - j) - (px - i) * (bz - j)) / whole;
+          const v = ((px - i) * (az - j) - (ax - i) * (pz - j)) / whole;
+          if (u < -1e-9 || v < -1e-9 || u + v > 1 + 1e-9) continue;
+          done[at] = 1;
+          if (at === a || at === b || at === c) continue;
+          corners.push(at, a, b, c);
+          weights.push(u, v);
+        }
+      }
+    }
+    return { corners: new Uint16Array(corners), weights: new Float32Array(weights) };
+  });
+}
+
+/** The furthest any vertex of the full grid lies above or below the ground drawn at a coarser level. */
+function coarseError(positions: Float32Array, level: number): number {
+  const { corners, weights } = skippedVertices()[level - 1];
+  let worst = 0;
+  for (let k = 0, n = 0; k < corners.length; k += 4, n += 2) {
+    const u = weights[n], v = weights[n + 1];
+    const drawn = u * positions[corners[k + 1] * 3 + 1] + v * positions[corners[k + 2] * 3 + 1] + (1 - u - v) * positions[corners[k + 3] * 3 + 1];
+    const off = Math.abs(positions[corners[k] * 3 + 1] - drawn);
+    if (off > worst) worst = off;
+  }
+  return worst;
+}
+
+/**
+ * Index buffer shared by every terrain chunk, one for each level of detail.
+ *
+ * Whatever the step, the outermost ring of cells keeps every vertex along the
+ * chunk's edge. Neighbouring chunks therefore always meet vertex for vertex,
+ * so no gaps open between chunks drawn at different levels.
+ */
+export function buildChunkIndices(step = 1): Uint16Array {
+  const indices: number[] = [];
+  const at = (i: number, j: number) => j * CHUNK_VERTS + i;
+  const ring: number[] = [];
+  for (let j = 0; j < CHUNK_SEGMENTS; j += step) {
+    for (let i = 0; i < CHUNK_SEGMENTS; i += step) {
+      const i1 = i + step, j1 = j + step;
+      const west = i === 0, north = j === 0, east = i1 === CHUNK_SEGMENTS, south = j1 === CHUNK_SEGMENTS;
+      if (step === 1 || !(west || north || east || south)) {
+        indices.push(at(i, j), at(i, j1), at(i1, j), at(i1, j), at(i, j1), at(i1, j1));
+        continue;
+      }
+      // Walk round the cell, taking every vertex on a side that lies on the chunk's edge.
+      ring.length = 0;
+      const corners: number[] = [];
+      corners.push(ring.length);
+      for (let k = j; k < j1; k += west ? 1 : step) ring.push(at(i, k));
+      corners.push(ring.length);
+      for (let k = i; k < i1; k += south ? 1 : step) ring.push(at(k, j1));
+      corners.push(ring.length);
+      for (let k = j1; k > j; k -= east ? 1 : step) ring.push(at(i1, k));
+      corners.push(ring.length);
+      for (let k = i1; k > i; k -= north ? 1 : step) ring.push(at(k, j));
+      // Fan out from a corner whose own two sides are plain, so no triangle is flat.
+      const plain = [!(north || west), !(west || south), !(south || east), !(east || north)];
+      const apex = corners[plain.indexOf(true)];
+      for (let k = 1; k < ring.length - 1; k++) {
+        indices.push(ring[apex], ring[(apex + k) % ring.length], ring[(apex + k + 1) % ring.length]);
+      }
     }
   }
-  return indices;
+  return new Uint16Array(indices);
 }
 
 // ---------------------------------------------------------------------------
@@ -459,10 +545,34 @@ export function buildChunkIndices(): Uint16Array {
 const HEX_X = [1, 0.5, -0.5, -1, -0.5, 0.5];
 const HEX_Z = [0, 0.8660254037844387, 0.8660254037844387, 0, -0.8660254037844387, -0.8660254037844387];
 
+/**
+ * Rings of fewer sides for trees seen from afar, each widened so that it looks
+ * as broad as the hexagon it stands in for, averaged over the directions it
+ * may be seen from.
+ */
+const SQUARE = ring(4, 1.061), TRIANGLE = ring(3, 1.155);
+function ring(sides: number, grow: number) {
+  const x: number[] = [], z: number[] = [];
+  for (let k = 0; k < sides; k++) {
+    x.push(grow * Math.cos(k * 2 * Math.PI / sides));
+    z.push(grow * Math.sin(k * 2 * Math.PI / sides));
+  }
+  return { x, z };
+}
+const HEXAGON = { x: HEX_X, z: HEX_Z };
+/**
+ * The widest that a far tree's silhouette strays from the full tree's, in
+ * metres. Chunks switch to far trees where this is too small to see.
+ */
+export const FAR_TREE_ERROR = 0.6;
+
 class TriBuffer {
   positions: number[] = [];
   normals: number[] = [];
   colors: number[] = [];
+
+  /** @param far build the trees with fewer sides, for chunks a long way off */
+  constructor(private readonly far = false) {}
 
   tri(
     ax: number, ay: number, az: number,
@@ -492,15 +602,19 @@ class TriBuffer {
    */
   cone(x: number, y0: number, z: number, radius: number, y1: number, topRadius: number, color: RGB, leanX = 0, leanZ = 0): void {
     const tx = x + leanX, tz = z + leanZ;
-    for (let k = 0; k < 6; k++) {
-      const k2 = (k + 1) % 6;
-      const ax = x + HEX_X[k] * radius, az = z + HEX_Z[k] * radius;
-      const bx = x + HEX_X[k2] * radius, bz = z + HEX_Z[k2] * radius;
+    // From afar a trunk does with three sides and a crown with four. The giants keep all six.
+    const widest = Math.max(radius, topRadius);
+    const { x: RX, z: RZ } = !this.far || widest > 5 ? HEXAGON : widest > 1.2 ? SQUARE : TRIANGLE;
+    const sides = RX.length;
+    for (let k = 0; k < sides; k++) {
+      const k2 = (k + 1) % sides;
+      const ax = x + RX[k] * radius, az = z + RZ[k] * radius;
+      const bx = x + RX[k2] * radius, bz = z + RZ[k2] * radius;
       if (topRadius <= 0) {
         this.tri(ax, y0, az, tx, y1, tz, bx, y0, bz, color);
       } else {
-        const cx = tx + HEX_X[k] * topRadius, cz = tz + HEX_Z[k] * topRadius;
-        const dx = tx + HEX_X[k2] * topRadius, dz = tz + HEX_Z[k2] * topRadius;
+        const cx = tx + RX[k] * topRadius, cz = tz + RZ[k] * topRadius;
+        const dx = tx + RX[k2] * topRadius, dz = tz + RZ[k2] * topRadius;
         this.tri(ax, y0, az, cx, y1, cz, bx, y0, bz, color);
         this.tri(bx, y0, bz, cx, y1, cz, dx, y1, dz, color);
       }
@@ -650,7 +764,7 @@ const SHAPES: Record<Species, (b: TriBuffer, x: number, y: number, z: number, s:
 
 function buildTrees(cx: number, cz: number) {
   const farm=meadowFarmAt(cx,cz);
-  const buf = new TriBuffer();
+  const buf = new TriBuffer(), far = new TriBuffer(true);
   const originX = cx * CHUNK_SIZE;
   const originZ = cz * CHUNK_SIZE;
   let treeCount = 0;
@@ -700,14 +814,16 @@ function buildTrees(cx: number, cz: number) {
       const grove = fbm(wx / 540, wz / 540, 2, WORLD_SEED + 506);
       const blend: Tint = (a, b) => mix(a, b, tint);
       SHAPES[species](buf, wx - originX, h - 0.3, wz - originZ, s, blend, grove > 0.24, climate > .22 && h > 270 && snowCover(climate,h,4/Math.hypot(dx,dz,4),groundTint(wx,wz)) > .32);
+      SHAPES[species](far, wx - originX, h - 0.3, wz - originZ, s, blend, grove > 0.24, climate > .22 && h > 270 && snowCover(climate,h,4/Math.hypot(dx,dz,4),groundTint(wx,wz)) > .32);
       treeCount++;
     }
   }
 
   return {
-    treePositions: new Float32Array(buf.positions),
-    treeNormals: new Float32Array(buf.normals),
-    treeColors: new Float32Array(buf.colors),
+    treePositions: new Float32Array(buf.positions.concat(far.positions)),
+    treeNormals: new Float32Array(buf.normals.concat(far.normals)),
+    treeColors: new Float32Array(buf.colors.concat(far.colors)),
+    treeVertices: buf.positions.length / 3,
     treeCount,
   };
 }

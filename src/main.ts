@@ -25,6 +25,8 @@ import { createFlightState, FLIGHT, stepFlight } from './game/flight';
 import { Input } from './game/input';
 import { DragonNests } from './world/dragonNests';
 import { Minimap } from './game/minimap';
+import { Pace } from './game/pace';
+import { pixelRatio } from './game/resolution';
 import { ChunkManager, VIEW_DISTANCE } from './world/chunks';
 import { flightFloor, groundAt } from './world/terrain';
 import { Budget } from './world/steps';
@@ -37,10 +39,11 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
 
 const params = new URLSearchParams(location.search);
 const debug = params.has('debug');
+// For scripts/power.mjs: the same handles and clock controls as ?debug, without the cost of drawing the HUD.
+const probe = debug || params.has('probe');
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 // Reading back each shader's log makes the browser wait for it to compile.
 renderer.debug.checkShaderErrors = import.meta.env.DEV;
 
@@ -49,11 +52,11 @@ const ZENITH = new THREE.Color(0x4f9fe6);
 
 const scene = new THREE.Scene();
 scene.background = HORIZON;
-scene.fog = new THREE.Fog(HORIZON, VIEW_DISTANCE * FOG_START, VIEW_DISTANCE);
+const fog = scene.fog = new THREE.Fog(HORIZON, VIEW_DISTANCE * FOG_START, VIEW_DISTANCE);
 
-const weather = new Weather(HORIZON,ZENITH,scene.fog,VIEW_DISTANCE);
+const weather = new Weather(HORIZON,ZENITH,fog,VIEW_DISTANCE);
 scene.add(weather.precipitation);
-const garden=new GlassGarden(scene.fog);
+const garden=new GlassGarden(fog);
 scene.add(garden.group);
 
 const camera = new THREE.PerspectiveCamera(60, 1, 0.5, VIEW_DISTANCE * 1.6);
@@ -101,7 +104,7 @@ const startY = Math.max(groundAt(startX,startZ)+(homeStart ? 135 : 45),
 // ?yaw= is in degrees, anticlockwise from north, for lining up screenshots.
 const saved=resume(params);
 // A separate clock lets a sky jump leave boats, weather and wildlife in motion.
-let hour=saved?.hour ?? (debug && params.has('hour') ? THREE.MathUtils.euclideanModulo(startCoordinate('hour'),24) : 10);
+let hour=saved?.hour ?? (probe && params.has('hour') ? THREE.MathUtils.euclideanModulo(startCoordinate('hour'),24) : 10);
 const state = saved?.state ?? createFlightState(startX,startY,startZ,startCoordinate('yaw')*Math.PI/180);
 let dragon = new Dragon(roster[lastChoice()]);
 scene.add(dragon.group, dragon.shadow);
@@ -138,6 +141,8 @@ const minimap = new Minimap();
 function resize(): void {
   const w = window.innerWidth;
   const h = window.innerHeight;
+  // `pr` lets the power benchmark compare resolutions.
+  renderer.setPixelRatio(probe && params.has('pr') ? Number(params.get('pr')) : pixelRatio(w, h, window.devicePixelRatio));
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
@@ -153,6 +158,8 @@ if (debug) {
 }
 let fps = 60;
 
+canvas.addEventListener('webglcontextrestored', () => chunks.restore());
+
 // Build the nearby ground before the first frame. The workers fill in the
 // rest of the view during the first second.
 chunks.prime(state.x, state.z, 3);
@@ -163,10 +170,12 @@ const BUILD_MS = 3;
 const building = new Budget();
 setCompiler(sample => renderer.compile(sample, camera, scene));
 
+const pace = new Pace(params.get('fps') === '30' ? 30 : 60);
 let last = performance.now();
-let worldTime = saved?.time ?? (debug ? Math.max(0,startCoordinate('time')) : 0);
+let worldTime = saved?.time ?? (probe ? Math.max(0,startCoordinate('time')) : 0);
 autosave(state,()=>worldTime,()=>hour);
 function frame(now: number): void {
+  if (!pace.draw(now)) return;
   const dt = Math.max(0, Math.min((now - last) / 1000, 0.25));
   last = now;
 
@@ -175,6 +184,7 @@ function frame(now: number): void {
   if (chooser.open) {
     // Keep the land streaming in behind the menu, so it is all there when she picks.
     chunks.update(state.x, state.z, 4);
+    chunks.send(renderer);
     chooser.render(renderer, dt);
     return;
   }
@@ -196,6 +206,7 @@ function frame(now: number): void {
   avoidAirship(camera.position,worldTime+dt,0);
   garden.avoid(camera.position,worldTime+dt,0,state.yaw);
   chunks.update(state.x, state.z, 4);
+  chunks.detail(camera.position, canvas.clientHeight / (2 * Math.tan(camera.fov * Math.PI / 360)), renderer.getPixelRatio(), fog);
   worldTime += dt;
   hour=advanceHour(hour,dt);
   chunks.animate(worldTime);
@@ -225,7 +236,7 @@ function frame(now: number): void {
   garden.update(state.x,state.z,worldTime,building);
   sky.position.copy(camera.position);
   revealStep();
-
+  chunks.send(renderer);
 
   renderer.render(scene, camera);
   minimap.update(state.x, state.z, state.yaw, nests.hints);
@@ -241,7 +252,7 @@ function frame(now: number): void {
 }
 renderer.setAnimationLoop(frame);
 
-if (debug) {
+if (probe) {
   // Handles for automated checks and for poking at the game from the console.
   Object.assign(window, { game: { state, chunks, renderer, camera, flyby } });
 }

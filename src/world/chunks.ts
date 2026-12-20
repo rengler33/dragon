@@ -8,17 +8,36 @@ import { boatAt, type Boat } from './boats';
 import { villageAt } from './terrain';
 import { balloonGeometry, millRotor } from './scenery';
 import * as THREE from 'three';
-import { buildChunkIndices, CHUNK_SIZE } from './chunkData';
+import { buildChunkIndices, CHUNK_SIZE, FAR_TREE_ERROR, LOD_STEPS } from './chunkData';
+import { verticesWorthDrawing } from './batch';
 import { buildChunk, sphere, unpack, type BuiltChunk } from './chunkBuild';
-import { terrainMaterial } from './terrainMaterial';
+import { GroundAtlas, terrainMaterial } from './terrainMaterial';
 import { useDetail, waterfallMaterial } from './waterfalls';
+
+/**
+ * How far distant ground may be drawn from its true shape, in CSS pixels on
+ * screen. Each chunk is drawn with the fewest triangles that stay within it.
+ */
+const GROUND_ERROR = 1;
+/** Pieces of scenery that would be smaller than this on screen, in CSS pixels from corner to corner, are not drawn. */
+const SMALLEST_PIECE = 1.75;
 
 interface Chunk {
   cx: number;
   cz: number;
+  minY: number;
+  maxY: number;
+  /** Index into LOD_STEPS of the grid the ground is drawn with now. */
+  level: number;
+  lodError: number[];
   terrain: THREE.Mesh;
   sea: THREE.Mesh | null;
   trees: THREE.Mesh | null;
+  /** Corners of the full trees. The far trees come after them. */
+  treeVertices: number;
+  /** The chunk's tiles of the ground atlas, kept in case the graphics card forgets them. */
+  tint: Uint16Array;
+  relief: Uint8Array;
   scenery: THREE.Mesh | null;
   rotor: THREE.Mesh | null;
   boat: THREE.Group | null;
@@ -38,8 +57,16 @@ export class ChunkManager {
   readonly group = new THREE.Group();
   private readonly chunks = new Map<string, Chunk>();
   readonly seaMaterial=seaSurface();
-  private readonly indices = new THREE.BufferAttribute(buildChunkIndices(), 1);
-  private readonly terrainMaterial = terrainMaterial();
+  private readonly indices = LOD_STEPS.map(step => new THREE.BufferAttribute(buildChunkIndices(step), 1));
+  private readonly atlas = new GroundAtlas();
+  private readonly terrainMaterial = terrainMaterial(this.atlas);
+  // Coarser ground lies a pixel or so from its true shape. Drawn a touch deeper, it cannot
+  // swallow what was laid flat on the ground: fields, tracks, the foot of a waterfall.
+  private readonly coarseMaterial = Object.assign(terrainMaterial(this.atlas), { polygonOffset: true, polygonOffsetUnits: 2 });
+  /** Which chunk holds each tile of the atlas. */
+  private readonly tiles = new Map<number, string>();
+  /** Where the ground was last looked at from, and how much error each metre of distance hides. */
+  private readonly eye = { x: 0, y: 0, z: 0, perMetre: 0, fogNear: 1, fogFar: Infinity, known: false };
   private readonly treeMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });
   private readonly waterMaterial = useDetail(waterfallMaterial());
   private pending: { cx: number; cz: number; d2: number }[] = [];
@@ -136,6 +163,85 @@ export class ChunkManager {
     }
   }
 
+  /** Sends newly built ground to the graphics card. Call once a frame, before drawing. */
+  send(renderer: THREE.WebGLRenderer): void {
+    this.atlas.send(renderer);
+  }
+
+  /**
+   * Call when the browser has taken the graphics context away and given it
+   * back, as a tablet may after the game has been in the background. three.js
+   * rebuilds what it made from data it still holds. The atlas is filled a tile
+   * at a time, so it has to be filled again from here.
+   */
+  restore(): void {
+    for (const chunk of this.chunks.values()) this.atlas.put(chunk.cx, chunk.cz, chunk.tint, chunk.relief);
+  }
+
+  /**
+   * Chooses how finely to draw each chunk's ground: the fewest triangles that
+   * keep it within GROUND_ERROR pixels of its true shape as seen from `eye`.
+   * Ground fading into the haze is allowed up to twice that.
+   *
+   * @param pixelsPerRadian CSS pixels that one radian covers on screen
+   * @param pixelRatio drawn pixels to each CSS pixel
+   */
+  detail(eye: { x: number; y: number; z: number }, pixelsPerRadian: number, pixelRatio: number, fog: { near: number; far: number }): void {
+    Object.assign(this.eye, { x: eye.x, y: eye.y, z: eye.z, perMetre: GROUND_ERROR / pixelsPerRadian, fogNear: fog.near, fogFar: fog.far, known: true });
+    this.coarseMaterial.polygonOffsetFactor = 2 * GROUND_ERROR * pixelRatio + 1;
+    for (const chunk of this.chunks.values()) {
+      const allowed = this.allowedError(chunk);
+      let level = this.levelWithin(chunk, allowed);
+      // Step down to a coarser grid only once it is comfortably allowed, so a chunk on the line does not flicker.
+      if (level > chunk.level) level = Math.max(chunk.level, this.levelWithin(chunk, allowed * 0.85));
+      if (level !== chunk.level) this.setLevel(chunk, level);
+      if (chunk.scenery) this.trim(chunk.scenery);
+      if (chunk.trees) {
+        // The far trees follow the full ones in the same buffers.
+        const range = chunk.trees.geometry.drawRange, full = chunk.treeVertices;
+        const far = allowed * (range.start ? 1 : 0.85) >= FAR_TREE_ERROR;
+        if (far !== range.start > 0) chunk.trees.geometry.setDrawRange(far ? full : 0, far ? chunk.trees.geometry.attributes.position.count - full : full);
+      }
+    }
+  }
+
+  /** Leaves out the pieces of a chunk's scenery that are too small to see from here. */
+  private trim(scenery: THREE.Mesh): void {
+    const geometry = scenery.geometry, detail: number[] | undefined = geometry.userData.detail;
+    if (!detail) return;
+    const { eye } = this, { center, radius } = geometry.boundingSphere!;
+    const distance = Math.max(0, Math.hypot(eye.x - scenery.position.x - center.x, eye.y - center.y, eye.z - scenery.position.z - center.z) - radius);
+    const faded = Math.min(1, Math.max(0, (distance - eye.fogNear) / (eye.fogFar - eye.fogNear)));
+    const smallest = distance * eye.perMetre / GROUND_ERROR * SMALLEST_PIECE * (1 + faded * faded);
+    let count = verticesWorthDrawing(detail, smallest);
+    // Drop pieces only once they are comfortably too small, so one on the line does not flicker.
+    if (count < geometry.drawRange.count) count = Math.max(count, verticesWorthDrawing(detail, smallest * 0.85));
+    if (count !== geometry.drawRange.count) geometry.setDrawRange(0, count);
+  }
+
+  private allowedError(chunk: { cx: number; cz: number; minY: number; maxY: number }): number {
+    const { eye } = this, half = CHUNK_SIZE / 2;
+    const dx = Math.max(0, Math.abs(eye.x - (chunk.cx + 0.5) * CHUNK_SIZE) - half);
+    const dz = Math.max(0, Math.abs(eye.z - (chunk.cz + 0.5) * CHUNK_SIZE) - half);
+    const dy = Math.max(0, eye.y - chunk.maxY, chunk.minY - eye.y);
+    const distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    const faded = Math.min(1, Math.max(0, (distance - eye.fogNear) / (eye.fogFar - eye.fogNear)));
+    return distance * eye.perMetre * (1 + faded * faded);
+  }
+
+  private levelWithin(chunk: { lodError: number[] }, allowed: number): number {
+    let level = 0;
+    while (level < chunk.lodError.length && chunk.lodError[level] <= allowed) level++;
+    return level;
+  }
+
+  private setLevel(chunk: Chunk, level: number): void {
+    chunk.level = level;
+    // The sea shares this geometry, so it follows.
+    chunk.terrain.geometry.setIndex(this.indices[level]);
+    chunk.terrain.material = level ? this.coarseMaterial : this.terrainMaterial;
+  }
+
   animate(time: number) {
     this.seaMaterial.uniforms.clock.value=time;
     this.waterMaterial.uniforms.time.value = time;
@@ -189,12 +295,19 @@ export class ChunkManager {
     const { data, halos } = built;
     const { cx, cz } = data;
 
+    // A chunk left over from somewhere far away may still hold this chunk's tile.
+    const tile = GroundAtlas.slot(cx, cz), holder = this.tiles.get(tile), stale = holder && this.chunks.get(holder);
+    if (stale) {
+      this.unload(stale);
+      this.chunks.delete(holder);
+    }
+    this.tiles.set(tile, `${cx},${cz}`);
+    this.atlas.put(cx, cz, data.tint, data.relief);
+
+    const level = this.eye.known ? this.levelWithin(data, this.allowedError(data) * 0.85) : 0;
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(data.positions, 3));
-    geometry.setAttribute('normal', new THREE.BufferAttribute(data.normals, 3));
-    geometry.setAttribute('color', new THREE.BufferAttribute(data.colors, 3));
-    geometry.setAttribute('surface', new THREE.BufferAttribute(data.surfaces, 2));
-    geometry.setIndex(this.indices);
+    geometry.setIndex(this.indices[level]);
     const half = CHUNK_SIZE / 2;
     const maxY=Math.max(1,data.maxY);
     const midY = (data.minY + maxY) / 2;
@@ -204,7 +317,7 @@ export class ChunkManager {
       Math.sqrt(half * half * 2 + halfY * halfY),
     );
 
-    const terrain = new THREE.Mesh(geometry, this.terrainMaterial);
+    const terrain = new THREE.Mesh(geometry, level ? this.coarseMaterial : this.terrainMaterial);
     terrain.position.set(cx * CHUNK_SIZE, 0, cz * CHUNK_SIZE);
     terrain.matrixAutoUpdate = false;
     terrain.updateMatrix();
@@ -222,6 +335,8 @@ export class ChunkManager {
       treeGeometry.setAttribute('normal', new THREE.BufferAttribute(data.treeNormals, 3));
       treeGeometry.setAttribute('color', new THREE.BufferAttribute(data.treeColors, 3));
       treeGeometry.boundingSphere = sphere(built.treeSphere!);
+      const far = this.eye.known && this.allowedError({ cx, cz, minY: data.minY, maxY }) >= FAR_TREE_ERROR;
+      treeGeometry.setDrawRange(far ? data.treeVertices : 0, far ? data.treePositions.length / 3 - data.treeVertices : data.treeVertices);
       trees = new THREE.Mesh(treeGeometry, this.treeMaterial);
       trees.position.copy(terrain.position);
       trees.matrixAutoUpdate = false;
@@ -282,10 +397,12 @@ export class ChunkManager {
       falls.renderOrder = 2;
       this.group.add(falls);
     }
-    this.chunks.set(`${cx},${cz}`, { cx, cz, terrain, sea, trees, scenery, rotor, boat, balloons, falls });
+    this.chunks.set(`${cx},${cz}`, { cx, cz, minY: data.minY, maxY, level, lodError: data.lodError, terrain, sea, trees, treeVertices: data.treeVertices, tint: data.tint, relief: data.relief, scenery, rotor, boat, balloons, falls });
   }
 
   private unload(chunk: Chunk): void {
+    const tile = GroundAtlas.slot(chunk.cx, chunk.cz);
+    if (this.tiles.get(tile) === `${chunk.cx},${chunk.cz}`) this.tiles.delete(tile);
     if(chunk.sea)this.group.remove(chunk.sea);
     this.group.remove(chunk.terrain);
     // The index buffer is shared, so detach it before disposing.

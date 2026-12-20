@@ -1615,7 +1615,7 @@ export function sceneryGeometry(cx: number, cz: number, halos:number[]=[]) {
   const x = cx * CHUNK_SIZE, z = cz * CHUNK_SIZE;
   const owns = (p: {x: number; z: number}) =>
     Math.floor(p.x / CHUNK_SIZE) === cx && Math.floor(p.z / CHUNK_SIZE) === cz;
-  const batch = new Batch(litColors);
+  const batch = new Batch(litColors, true);
   const c = castleAt(x, z);
   if (c && owns(c)) {
     const home = isCapital(c);

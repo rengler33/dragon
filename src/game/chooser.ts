@@ -19,7 +19,7 @@ export class Chooser {
   private scene = new T.Scene();
   private label = document.querySelector<HTMLElement>('#dragon-name')!;
   private sky = new T.ShaderMaterial({
-    depthWrite:false,depthTest:false,
+    depthWrite:false,
     uniforms:{tint:{value:new T.Color()},accent:{value:new T.Color()},time:{value:0}},
     vertexShader:`
       varying vec2 st;
@@ -61,7 +61,8 @@ export class Chooser {
     this.scene.add(sun, new T.HemisphereLight(0xf4faff, 0xffdaca, 1.8));
     const backdrop=new T.Mesh(new T.PlaneGeometry(2,2),this.sky);
     backdrop.frustumCulled=false;
-    backdrop.renderOrder=-10;
+    // Drawn after the dragon, at the far limit of depth, so only the part she does not cover is worked out.
+    backdrop.renderOrder=10;
     this.scene.add(backdrop);
     this.camera.position.set(0, 5, 32);
     this.camera.lookAt(0, 0, 0);
