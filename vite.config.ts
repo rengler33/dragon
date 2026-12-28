@@ -35,7 +35,8 @@ export default defineConfig({
       return html.replace('__GAME_VERSION__', 'v' + pkg.version + (build ? ' · ' + build : ''));
     },
   }],
-  server: { port: 5199, strictPort: true },
+  server: { port: Number(process.env.PORT ?? 20700), strictPort: true },
+  preview: { port: 20702, strictPort: true },
   test: {
     // CI runners are about three times slower than a laptop, and the world
     // and flight soak tests do real work.

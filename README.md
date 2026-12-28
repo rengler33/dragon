@@ -50,7 +50,7 @@ halves battery use again at the cost of smoothness.
 
 ```sh
 pnpm install
-pnpm dev        # http://localhost:5199
+pnpm dev        # http://localhost:20700
 pnpm test
 pnpm build
 ```
